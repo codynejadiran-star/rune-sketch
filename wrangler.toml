@@ -1,0 +1,25 @@
+name = "rune-sketch"
+main = "src/worker.js"
+compatibility_date = "2025-06-01"
+
+# The game page and its files
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+# One Durable Object per arena name keeps the players in that arena connected
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]
+
+[vars]
+# Model for normal drawings (fast) and for Legendary drawings (smarter)
+MODEL_QUICK = "claude-haiku-5-5"
+MODEL_SMART = "claude-sonnet-5-5"
+
+# Your Anthropic API key is NOT stored here. Add it as a secret:
+#   npx wrangler secret put ANTHROPIC_API_KEY
