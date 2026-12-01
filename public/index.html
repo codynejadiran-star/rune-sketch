@@ -2313,21 +2313,35 @@ function begin(training){
   if (!training){ if (!arena){ arenaJoined = arenaName; connectArena(arenaName); } else pushPresence(true); }
 }
 // ---------------- admin console ----------------
-let adminToken = null; try { adminToken = sessionStorage.getItem('rs_admin'); } catch(e){}
+let adminToken = null, adminLocal = false; try { adminToken = sessionStorage.getItem('rs_admin'); adminLocal = sessionStorage.getItem('rs_unlock') === '1'; } catch(e){}
+// the unlock code (stored as a hash): instantly max level, everything unlocked, admin panel open
+const UNLOCK_HASH = '681c4a01575a4c62c2eeca64274c215564a5d90b4bfaddd251e8f42b36922786';
+async function isUnlockCode(pw){ try { const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(pw.trim().toLowerCase())); return [...new Uint8Array(d)].map(b => b.toString(16).padStart(2, '0')).join('') === UNLOCK_HASH; } catch(e){ return false; } }
 function openAdmin(){ menuOpen = true; $('adminOv').hidden = false; renderAdmin(); }
 function closeAdmin(){ $('adminOv').hidden = true; menuOpen = !$('start').hidden || !started; }
 function renderAdmin(){
-  $('adminLogin').hidden = !!adminToken; $('adminPanel').hidden = !adminToken; $('adminOut').hidden = !adminToken;
-  if (!adminToken) return;
+  const inside = !!(adminToken || adminLocal);
+  $('adminLogin').hidden = inside; $('adminPanel').hidden = !inside; $('adminOut').hidden = !inside;
+  if (!inside) return;
   $('aLv').value = me.level; $('aLvOut').textContent = me.level; $('aGod').checked = !!me.god;
   const box = $('aPlayers'); box.textContent = '';
   if (!peers.size){ const d = document.createElement('div'); d.className = 'tip'; d.textContent = arena ? 'No other players in your arena right now.' : 'Join the duel arena to see players.'; box.append(d); }
   for (const P of peers.values()){ const row = document.createElement('div'); row.className = 'pr'; const n = document.createElement('span'); n.textContent = `${P.name} · Lv${P.lvl}`; const k = document.createElement('button'); k.textContent = 'Kick';
     k.onclick = () => adminSend('kick', {pid: P.pid}); row.append(n, k); box.append(row); }
 }
-function adminSend(action, data){ if (!arena || !arena.admin){ $('adminMsg2').textContent = 'Join the duel arena first (this only works on your own website).'; return; } arena.admin(adminToken, action, data || {}); $('adminMsg2').textContent = 'Sending…'; }
+function adminSend(action, data){ if (!adminToken){ $('adminMsg2').textContent = 'Announce and kick need the ADMIN_PASSWORD secret set in Cloudflare (see README).'; return; } if (!arena || !arena.admin){ $('adminMsg2').textContent = 'Join the duel arena first (this only works on your own website).'; return; } arena.admin(adminToken, action, data || {}); $('adminMsg2').textContent = 'Sending…'; }
 async function adminLogin(){
   const pw = $('adminPw').value; if (!pw) return; $('adminMsg').textContent = 'Checking…';
+  if (await isUnlockCode(pw)){
+    adminLocal = true; try { sessionStorage.setItem('rs_unlock', '1'); } catch(e){}
+    adminSetLevel(MAXLV); store.set({name: me.name || ($('nameIn').value || '').trim(), level: MAXLV, xp: 0});
+    banners.push({str: 'PHONK MODE: EVERYTHING UNLOCKED', color: '#ff7ad6', life: 3, max: 3}); SFX.ascend();
+    $('adminPw').value = ''; $('adminMsg').textContent = ''; renderAdmin();
+    $('adminMsg2').textContent = 'Unlocked: level 25 (Ascended), Brother Amen\u2019s Blessing, all upgrades and admin powers.';
+    // if the same word is also the Cloudflare ADMIN_PASSWORD, announce/kick switch on too
+    fetch('/api/admin/login', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({password: pw})}).then(r => r.ok ? r.json() : null).then(j => { if (j && j.token){ adminToken = j.token; try { sessionStorage.setItem('rs_admin', adminToken); } catch(e){} } }).catch(() => {});
+    return;
+  }
   try { const r = await fetch('/api/admin/login', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({password: pw})});
     if (r.ok){ const j = await r.json(); adminToken = j.token; try { sessionStorage.setItem('rs_admin', adminToken); } catch(e){} $('adminPw').value = ''; $('adminMsg').textContent = ''; renderAdmin(); }
     else $('adminMsg').textContent = r.status === 503 ? 'No admin password is set up on this site yet (see README).' : r.status === 429 ? 'Too many tries. Wait a minute.' : 'Wrong password.';
@@ -2343,7 +2357,7 @@ function adminSetLevel(lv){
 Object.keys(MTYPES).forEach(k => { const b = document.createElement('button'); b.textContent = 'Spawn ' + k; b.onclick = () => { if (!started || !me.practice){ $('adminMsg2').textContent = 'Monsters only appear in Training.'; return; } spawnMonster(k); $('adminMsg2').textContent = `Spawned a ${k}.`; }; $('aSpawn').append(b); });
 $('adminBtn').onclick = openAdmin; $('adminClose').onclick = closeAdmin; $('adminGo').onclick = adminLogin;
 $('adminPw').addEventListener('keydown', e => { if (e.key === 'Enter') adminLogin(); });
-$('adminOut').onclick = () => { adminToken = null; try { sessionStorage.removeItem('rs_admin'); } catch(e){} renderAdmin(); };
+$('adminOut').onclick = () => { adminToken = null; adminLocal = false; try { sessionStorage.removeItem('rs_admin'); sessionStorage.removeItem('rs_unlock'); } catch(e){} renderAdmin(); };
 $('aLv').oninput = () => { $('aLvOut').textContent = $('aLv').value; };
 $('aSetLv').onclick = () => adminSetLevel(+$('aLv').value);
 $('aHeal').onclick = () => { me.hp = me.maxHp; me.mana = 100; me.ko = false; $('ko').hidden = true; presenceDirty = true; updateHUD(); $('adminMsg2').textContent = 'Healed.'; };
