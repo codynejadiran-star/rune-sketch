@@ -2,6 +2,10 @@ name = "rune-sketch"
 main = "src/worker.js"
 compatibility_date = "2025-06-01"
 
+# Publish on your free *.workers.dev address
+workers_dev = true
+preview_urls = true
+
 # The game page and its files
 [assets]
 directory = "./public"
