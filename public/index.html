@@ -72,6 +72,19 @@ input[type=range]{width:200px;accent-color:#ffd95a;min-height:30px}
 #ko{position:fixed;inset:0;z-index:5;display:flex;align-items:center;justify-content:center;pointer-events:none;background:radial-gradient(ellipse,rgba(120,0,20,.25),rgba(20,0,10,.6))}
 #ko[hidden]{display:none}
 #ko div{font:800 clamp(24px,5vw,44px) Cinzel,serif;text-align:center;text-shadow:0 0 18px #f00}
+.linkbtn{background:none;box-shadow:none;color:#a99be0;text-decoration:underline;min-height:36px;margin-top:6px;font-size:13px}
+.admin{text-align:left;width:min(860px,100%)}
+.ah{font:800 26px Cinzel,serif;color:var(--gold);margin:0 0 8px}
+.agrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px}
+.agrid section{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:12px;display:grid;gap:10px;align-content:start}
+.agrid h3{margin:0;font:800 15px Cinzel,serif}
+.agrid .row{margin:0;justify-content:flex-start}
+.agrid .wrap{flex-wrap:wrap}
+.agrid button{min-height:40px;font-size:14px;padding:0 12px}
+.chk{display:flex;gap:8px;align-items:center;font-weight:700}
+.chk input{width:20px;height:20px}
+#aPlayers .pr{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.08)}
+.tip{font-size:13px;color:#cfc6ff;min-height:18px}
 #err{position:fixed;inset:0;z-index:20;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;background:#070418}
 #err[hidden]{display:none}
 @media(max-width:640px){#ai{top:84px;width:92vw}#players{display:none}.lv{width:50px;height:50px}}
@@ -105,24 +118,55 @@ input[type=range]{width:200px;accent-color:#ffd95a;min-height:30px}
 <div class="ov" id="start">
   <div class="card">
     <h1>Rune Sketch 3D</h1>
-    <p class="lead">Draw anything. The Spell Forge AI works out what it is and invents a brand-new animated attack for it, every single time. Survive the horrors of the arena, or draw over another wizard to fight them.</p>
+    <p class="lead">Draw anything. The Spell Forge AI works out what it is and invents a brand-new animated attack for it, every single time. Duel your friends in the arena, or fight monsters in Training.</p>
     <div class="row">
       <label>Wizard name<input id="nameIn" maxlength="16" placeholder="Merlin"></label>
       <label>Arena (same name = same fight)<input id="arenaIn" maxlength="24" value="main"></label>
     </div>
     <div class="row">
-      <button class="gold" id="playBtn">Enter arena</button>
-      <button id="trainBtn">Training</button>
+      <button class="gold" id="playBtn">Enter duel arena</button>
+      <button id="trainBtn">Training (monsters)</button>
       <label>Training level: <span id="trainLvOut">25 · Ascended</span><input type="range" id="trainLv" min="1" max="25" value="25"></label>
     </div>
     <div class="how">
       <div><b>Draw to cast</b>Drag on the screen, lift and pause. The AI reads your drawing and writes a unique attack animation for it.</div>
-      <div><b>Aim</b>Spells strike whatever you draw over. Draw on top of another wizard to attack them.</div>
+      <div><b>Aim</b>Spells land exactly where you draw. Draw over a wizard (or a monster in Training) to lock onto them.</div>
       <div><b>Move</b>WASD or arrow keys (on-screen pad on phones).</div>
       <div><b>Evolve</b>Every 5 levels your wizard transforms: Apprentice, Adept, Archmage, Sorcerer Lord, Archon, Ascended.</div>
       <div class="amen"><b>✝ Brother Amen's Blessing</b>The greatest spell. Reach level 7, fill your mana and draw a cross (down, then across). You rise into opening heavens, trace the holy cross, and Brother Amen descends to press it into the earth. Amen.</div>
     </div>
     <div id="status">Connecting…</div>
+    <button id="adminBtn" class="linkbtn">Admin console</button>
+  </div>
+</div>
+<div class="ov" id="adminOv" hidden>
+  <div class="card admin">
+    <h2 class="ah">Admin console</h2>
+    <div id="adminLogin">
+      <p class="lead">Enter the admin password you set up in Cloudflare.</p>
+      <div class="row"><input id="adminPw" type="password" placeholder="Password" autocomplete="current-password"><button class="gold" id="adminGo">Log in</button></div>
+      <p id="adminMsg" class="tip"></p>
+    </div>
+    <div id="adminPanel" hidden>
+      <div class="agrid">
+        <section><h3>Me</h3>
+          <label>Level <b id="aLvOut">1</b><input type="range" id="aLv" min="1" max="25" value="1"></label>
+          <div class="row"><button id="aSetLv">Set level</button><button id="aHeal">Full heal + mana</button></div>
+          <label class="chk"><input type="checkbox" id="aGod"> God mode: no damage, endless mana</label>
+          <button class="gold" id="aBless">Cast Brother Amen's Blessing</button>
+        </section>
+        <section><h3>Monsters (Training only)</h3>
+          <div class="row wrap" id="aSpawn"></div>
+          <button id="aClear">Clear all monsters</button>
+        </section>
+        <section><h3>Duel arena</h3>
+          <div class="row"><input id="aText" maxlength="120" placeholder="Announcement to everyone"><button id="aSend">Announce</button></div>
+          <div id="aPlayers"></div>
+        </section>
+      </div>
+      <p id="adminMsg2" class="tip"></p>
+    </div>
+    <div class="row"><button id="adminClose">Close</button><button id="adminOut" hidden>Log out</button></div>
   </div>
 </div>
 <div id="err" hidden><div><h1 style="font-size:36px">The 3D engine didn't load</h1><p class="lead">Check your connection and reload the page.</p></div></div>
@@ -277,7 +321,7 @@ renderer.setPixelRatio(Math.min(isMobile ? 1.5 : 2, window.devicePixelRatio || 1
 glCanvas.addEventListener('webglcontextlost', e => { e.preventDefault(); }, false);
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 const scene = new THREE.Scene();
-scene.fog = new THREE.FogExp2(0x120a2a, 0.0105);
+scene.fog = new THREE.FogExp2(0x120a2a, 0.0082);
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 700);
 const post = {ab: 0.002, sat: 1, satT: 1, flash: 0, invert: 0, blur: 0, bloomBoost: 0};
 const GradeShader = {
@@ -355,7 +399,7 @@ const TEX = {
     for (let i = 0; i < 3000; i++){ g.fillStyle = `rgba(${Math.random()<0.5?255:0},${Math.random()<0.5?255:0},255,${rand(0.01,0.05)})`; g.fillRect(rand(0,512), rand(0,512), rand(1,4), rand(1,4)); }
     g.strokeStyle = 'rgba(10,6,20,.8)'; g.lineWidth = 3; for (let y = 0; y < 512; y += 64){ g.beginPath(); g.moveTo(0,y); g.lineTo(512,y); g.stroke(); for (let x = (y/64 % 2)*32; x < 512; x += 64){ g.beginPath(); g.moveTo(x,y); g.lineTo(x,y+64); g.stroke(); } }
     g.strokeStyle = 'rgba(10,6,20,.5)'; g.lineWidth = 1.2; for (let i = 0; i < 40; i++){ let x = rand(0,512), y = rand(0,512); g.beginPath(); g.moveTo(x,y); for (let k = 0; k < 5; k++){ x += rand(-20,20); y += rand(-20,20); g.lineTo(x,y); } g.stroke(); }
-  }, 12),
+  }, 16),
   grass: canvasTex(256, 256, g => { g.fillStyle = '#1b2f24'; g.fillRect(0,0,256,256); for (let i = 0; i < 4000; i++){ g.fillStyle = `rgba(${rand(20,70)},${rand(60,110)},${rand(40,70)},${rand(0.2,0.6)})`; g.fillRect(rand(0,256), rand(0,256), 1, rand(2,5)); } }, 30),
   cracks: canvasTex(256, 256, g => { g.fillStyle = '#000'; g.fillRect(0,0,256,256); g.strokeStyle = '#ff8a2a'; g.shadowColor = '#ffb04a'; g.shadowBlur = 6;
     for (let i = 0; i < 26; i++){ let x = rand(0,256), y = rand(0,256); g.lineWidth = rand(1,3); g.beginPath(); g.moveTo(x,y); for (let k = 0; k < 6; k++){ x += rand(-26,26); y += rand(-26,26); g.lineTo(x,y); } g.stroke(); } }),
@@ -384,7 +428,7 @@ function normalTex(h, size, strength, repeat){
 function heightOf(canvas, size){ const c = document.createElement('canvas'); c.width = c.height = size; const g = c.getContext('2d'); g.drawImage(canvas, 0, 0, size, size); const d = g.getImageData(0, 0, size, size).data, h = new Float32Array(size*size); for (let i = 0; i < size*size; i++) h[i] = (d[i*4] + d[i*4+1] + d[i*4+2])/765; return h; }
 const NMAP = (() => { const out = {};
   try {
-    out.floor = normalTex(heightOf(TEX.floor.image, 512), 512, 7, 12);
+    out.floor = normalTex(heightOf(TEX.floor.image, 512), 512, 7, 16);
     out.stone = normalTex(fbm(256, 5, 3), 256, 12, 2);
     const sk = fbm(256, 5, 7); out.skin = normalTex(sk.map((v, i) => v + 0.22*Math.abs(Math.sin((i % 256)*0.21 + v*14))), 256, 8, 3);
     const cl = new Float32Array(256*256); for (let y = 0; y < 256; y++) for (let x = 0; x < 256; x++) cl[y*256 + x] = 0.5 + 0.22*Math.sin(x*0.8)*Math.sin(y*0.8) + 0.15*sk[y*256 + x]; out.cloth = normalTex(cl, 256, 3, 4);
@@ -516,35 +560,35 @@ function buildWorld(){
   const sc2 = moonLight.shadow.camera; sc2.left = -38; sc2.right = 38; sc2.top = 38; sc2.bottom = -38; sc2.near = 1; sc2.far = 140; moonLight.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048); moonLight.shadow.bias = -0.0008;
   scene.add(moonLight); scene.add(moonLight.target);
   rimLight = new THREE.DirectionalLight(0x9a7aff, 0.85); scene.add(rimLight); scene.add(rimLight.target);
-  const ground = new THREE.Mesh(new THREE.CircleGeometry(160, 64), new THREE.MeshStandardMaterial({map: TEX.grass, normalMap: NMAP.grass || null, roughness: 1})); ground.rotation.x = -Math.PI/2; ground.receiveShadow = true; scene.add(ground);
-  const floor = new THREE.Mesh(new THREE.CircleGeometry(36, 112), new THREE.MeshStandardMaterial({map: TEX.floor, normalMap: NMAP.floor || null, roughness: 0.62, metalness: 0.12})); floor.rotation.x = -Math.PI/2; floor.position.y = 0.02; floor.receiveShadow = true; scene.add(floor);
-  const sig = new THREE.Mesh(new THREE.PlaneGeometry(71, 71), new THREE.MeshBasicMaterial({map: TEX.sigil, color: 0x6a4ae0, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false}));
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(230, 64), new THREE.MeshStandardMaterial({map: TEX.grass, normalMap: NMAP.grass || null, roughness: 1})); ground.rotation.x = -Math.PI/2; ground.receiveShadow = true; scene.add(ground);
+  const floor = new THREE.Mesh(new THREE.CircleGeometry(50, 128), new THREE.MeshStandardMaterial({map: TEX.floor, normalMap: NMAP.floor || null, roughness: 0.62, metalness: 0.12})); floor.rotation.x = -Math.PI/2; floor.position.y = 0.02; floor.receiveShadow = true; scene.add(floor);
+  const sig = new THREE.Mesh(new THREE.PlaneGeometry(99, 99), new THREE.MeshBasicMaterial({map: TEX.sigil, color: 0x6a4ae0, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false}));
   sig.rotation.x = -Math.PI/2; sig.position.y = 0.04; scene.add(sig); crystals.push({sig});
   const stoneMat = new THREE.MeshStandardMaterial({color: 0x585070, roughness: 0.9, flatShading: true, normalMap: NMAP.stone || null, normalScale: new THREE.Vector2(1.3, 1.3)});
   for (let i = 0; i < 16; i++){
-    const a = i/16*Math.PI*2, r = 38.5, h = rand(4.5, 7);
+    const a = i/16*Math.PI*2, r = 53, h = rand(5, 8);
     const geo = new THREE.BoxGeometry(1.5, h, 1.1, 2, 4, 2); jag(geo, 0.12);
     const st = new THREE.Mesh(geo, stoneMat); st.position.set(Math.cos(a)*r, h/2, Math.sin(a)*r); st.rotation.y = -a + rand(-0.2,0.2); st.castShadow = true; st.receiveShadow = true; scene.add(st);
     const cr = new THREE.Mesh(new THREE.OctahedronGeometry(0.5), new THREE.MeshBasicMaterial({color: i%2 ? 0x9a7bff : 0x5ee0ff})); cr.position.set(Math.cos(a)*r, h + 1.0, Math.sin(a)*r); cr.add(glowSprite(i%2 ? 0x9a7bff : 0x5ee0ff, 3, 0.6));
     cr.userData.spin = rand(0.5, 1.5); cr.userData.baseY = cr.position.y; crystals.push({cr}); scene.add(cr);
   }
   for (let i = 0; i < (isMobile ? 4 : 6); i++){
-    const a = i/(isMobile ? 4 : 6)*Math.PI*2 + Math.PI/6, r = 35.5;
+    const a = i/(isMobile ? 4 : 6)*Math.PI*2 + Math.PI/6, r = 49.5;
     const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.3, 0.5, 12), new THREE.MeshStandardMaterial({color: 0x2a2630, metalness: 0.7, roughness: 0.4})); const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 1.4, 8), bowl.material);
     bowl.position.set(Math.cos(a)*r, 1.6, Math.sin(a)*r); leg.position.set(Math.cos(a)*r, 0.7, Math.sin(a)*r); scene.add(bowl, leg);
     const l = new THREE.PointLight(0xff8a3a, 1.4, 16, 2); l.position.set(Math.cos(a)*r, 2.6, Math.sin(a)*r); scene.add(l);
     braziers.push({p: V3(Math.cos(a)*r, 1.9, Math.sin(a)*r), l});
   }
   const mMat = new THREE.MeshStandardMaterial({color: 0x150e34, roughness: 1, flatShading: true});
-  for (let i = 0; i < 28; i++){ const a = i/28*Math.PI*2 + rand(-0.1,0.1), r = rand(135, 175), h = rand(34, 78); const g = new THREE.ConeGeometry(rand(22, 36), h, 6, 3); jag(g, 2.5);
+  for (let i = 0; i < 28; i++){ const a = i/28*Math.PI*2 + rand(-0.1,0.1), r = rand(165, 205), h = rand(40, 90); const g = new THREE.ConeGeometry(rand(22, 36), h, 6, 3); jag(g, 2.5);
     const m = new THREE.Mesh(g, mMat); m.position.set(Math.cos(a)*r, h/2 - 3, Math.sin(a)*r); scene.add(m); }
   const tMat = new THREE.MeshStandardMaterial({color: 0x0c1e16, roughness: 1, flatShading: true}), trunk = new THREE.MeshStandardMaterial({color: 0x1a120e, roughness: 1});
-  for (let i = 0; i < 90; i++){ const a = Math.random()*Math.PI*2, r = rand(48, 105), h = rand(5, 12); const t = new THREE.Group();
+  for (let i = 0; i < 90; i++){ const a = Math.random()*Math.PI*2, r = rand(66, 130), h = rand(5, 13); const t = new THREE.Group();
     const c1 = new THREE.Mesh(new THREE.ConeGeometry(h*0.28, h*0.7, 7), tMat); c1.position.y = h*0.55; const c2 = new THREE.Mesh(new THREE.ConeGeometry(h*0.2, h*0.5, 7), tMat); c2.position.y = h*0.85;
     const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.25, h*0.3, 6), trunk); tr.position.y = h*0.15; t.add(c1, c2, tr); t.position.set(Math.cos(a)*r, 0, Math.sin(a)*r); scene.add(t); }
   // gravestones for atmosphere
   const gMat = new THREE.MeshStandardMaterial({color: 0x4a4658, roughness: 1, flatShading: true});
-  for (let i = 0; i < 40; i++){ const a = Math.random()*Math.PI*2, r = rand(41, 56); const g = new THREE.BoxGeometry(0.8, 1.2, 0.2, 2, 2, 1); jag(g, 0.06); const m = new THREE.Mesh(g, gMat);
+  for (let i = 0; i < 40; i++){ const a = Math.random()*Math.PI*2, r = rand(56, 74); const g = new THREE.BoxGeometry(0.8, 1.2, 0.2, 2, 2, 1); jag(g, 0.06); const m = new THREE.Mesh(g, gMat);
     m.position.set(Math.cos(a)*r, 0.5, Math.sin(a)*r); m.rotation.set(rand(-0.2,0.2), rand(0,6), rand(-0.25,0.25)); m.castShadow = true; scene.add(m); }
 }
 function jag(geo, amp){ const p = geo.attributes.position; for (let i = 0; i < p.count; i++){ const x = p.getX(i), y = p.getY(i), z = p.getZ(i), n = noise3(x*1.3, y*1.3, z*1.3); p.setXYZ(i, x + n*amp, y + noise3(z, x, y)*amp*0.5, z + noise3(y, z, x)*amp); } p.needsUpdate = true; geo.computeVertexNormals(); return geo; }
@@ -577,7 +621,7 @@ function buildArenaDetail(){
   for (let i = 0; i < 4; i++){ const line = new THREE.Mesh(new THREE.PlaneGeometry(0.08, 4.6), glowM(0x9a7bff)); const a = i*Math.PI/2 + Math.PI/4; line.position.set(Math.cos(a)*0.37, 3.6, Math.sin(a)*0.37); line.rotation.y = -a + Math.PI/2; line.rotation.x = 0.05; scene.add(line); }
   const oc = new THREE.Mesh(new THREE.OctahedronGeometry(0.6), new THREE.MeshBasicMaterial({color: 0xb08aff})); oc.position.y = 7.6; oc.add(glowSprite(0x9a7bff, 6, 0.7)); oc.userData.spin = 0.8; oc.userData.baseY = 7.6; scene.add(oc); crystals.push({cr: oc});
   // ruined columns on the inner ring
-  for (let i = 0; i < 10; i++){ const a = i/10*Math.PI*2 + 0.2, r = 18 + rand(-0.5, 0.5);
+  for (let i = 0; i < 10; i++){ const a = i/10*Math.PI*2 + 0.2, r = 25 + rand(-0.5, 0.5);
     if (i % 3 === 2){ const h = rand(2.5, 4); const c = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.5, h, 14), stone); c.rotation.z = Math.PI/2; c.rotation.y = rand(0, 6); c.position.set(Math.cos(a)*r, 0.48, Math.sin(a)*r); c.castShadow = c.receiveShadow = true; scene.add(c);
       const base = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.75, 0.5, 14), stone); base.position.set(Math.cos(a)*(r + 1.5), 0.25, Math.sin(a)*(r + 1.5)); scene.add(base); continue; }
     const h = rand(2.2, 5); const g = new THREE.Group(); const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.5, h, 16), stone); sh.position.y = h/2 + 0.3;
@@ -585,39 +629,39 @@ function buildArenaDetail(){
     g.add(sh, base); if (h > 3) g.add(cap); g.traverse(c => { if (c.isMesh){ c.castShadow = c.receiveShadow = true; } }); g.position.set(Math.cos(a)*r, 0, Math.sin(a)*r); g.rotation.set(rand(-0.05, 0.05), rand(0, 6), rand(-0.05, 0.05)); scene.add(g);
     if (Math.random() < 0.6){ const vine = new THREE.Mesh(new THREE.TorusGeometry(0.47, 0.05, 6, 16), new THREE.MeshStandardMaterial({color: 0x2a5a2a, roughness: 1})); vine.rotation.x = Math.PI/2; vine.position.set(Math.cos(a)*r, rand(0.6, h), Math.sin(a)*r); scene.add(vine); } }
   // trilithon lintels across pairs of standing stones
-  for (const k of [0, 4, 8, 12]){ const a0 = k/16*Math.PI*2, a1 = (k + 1)/16*Math.PI*2, r = 38.5; const p0 = V3(Math.cos(a0)*r, 0, Math.sin(a0)*r), p1 = V3(Math.cos(a1)*r, 0, Math.sin(a1)*r);
+  for (const k of [0, 4, 8, 12]){ const a0 = k/16*Math.PI*2, a1 = (k + 1)/16*Math.PI*2, r = 53; const p0 = V3(Math.cos(a0)*r, 0, Math.sin(a0)*r), p1 = V3(Math.cos(a1)*r, 0, Math.sin(a1)*r);
     const len = p0.distanceTo(p1) + 1.6; const lin = new THREE.Mesh(new THREE.BoxGeometry(len, 0.9, 1.2, 4, 1, 1), stone); jag(lin.geometry, 0.05); lin.position.set((p0.x + p1.x)/2, 7.4, (p0.z + p1.z)/2); lin.rotation.y = -Math.atan2(p1.z - p0.z, p1.x - p0.x); lin.castShadow = true; scene.add(lin); }
   // banners between braziers
   const cols = [0x6c2ab0, 0xb02a4a, 0x2a6ab0, 0xb08a2a, 0x2a8a6a, 0x8a2ab0];
-  for (let i = 0; i < 6; i++){ const a = i/6*Math.PI*2, r = 36.8; const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 5.2, 8), new THREE.MeshStandardMaterial({color: 0x2a1a10, roughness: 0.6, metalness: 0.4})); pole.position.set(Math.cos(a)*r, 2.6, Math.sin(a)*r); scene.add(pole);
+  for (let i = 0; i < 6; i++){ const a = i/6*Math.PI*2, r = 50.8; const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 5.2, 8), new THREE.MeshStandardMaterial({color: 0x2a1a10, roughness: 0.6, metalness: 0.4})); pole.position.set(Math.cos(a)*r, 2.6, Math.sin(a)*r); scene.add(pole);
     const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.3, 6), pole.material); bar.rotation.z = Math.PI/2; const bg = new THREE.Group(); bg.position.set(Math.cos(a)*r, 5, Math.sin(a)*r); bg.rotation.y = -a + Math.PI/2; bar.position.set(0, 0, 0); bg.add(bar);
     const clothG = new THREE.PlaneGeometry(1.1, 2.6, 4, 8); clothG.translate(0, -1.3, 0); const cloth = new THREE.Mesh(clothG, new THREE.MeshStandardMaterial({color: cols[i], roughness: 0.85, side: THREE.DoubleSide, normalMap: NMAP.cloth || null}));
     const emblem = new THREE.Mesh(new THREE.CircleGeometry(0.28, 20), new THREE.MeshBasicMaterial({color: 0xffd95a, side: THREE.DoubleSide})); emblem.position.set(0, -0.9, 0.01); cloth.add(emblem); cloth.castShadow = true; bg.add(cloth); scene.add(bg); banners3d.push({cloth, ph: rand(0, 6)}); }
   // reflective puddles
   const pud = new THREE.MeshStandardMaterial({color: 0x10101a, roughness: 0.04, metalness: 1});
-  for (let i = 0; i < 14; i++){ const a = Math.random()*6.283, r = rand(7, 33); const g = new THREE.CircleGeometry(rand(0.6, 1.8), 24); const p = g.attributes.position; for (let j = 1; j < p.count; j++){ p.setX(j, p.getX(j)*rand(0.75, 1.1)); p.setY(j, p.getY(j)*rand(0.6, 1)); }
+  for (let i = 0; i < 14; i++){ const a = Math.random()*6.283, r = rand(9, 46); const g = new THREE.CircleGeometry(rand(0.6, 1.8), 24); const p = g.attributes.position; for (let j = 1; j < p.count; j++){ p.setX(j, p.getX(j)*rand(0.75, 1.1)); p.setY(j, p.getY(j)*rand(0.6, 1)); }
     const m = new THREE.Mesh(g, pud); m.rotation.x = -Math.PI/2; m.rotation.z = rand(0, 6); m.position.set(Math.cos(a)*r, 0.035, Math.sin(a)*r); m.receiveShadow = true; scene.add(m); }
   // glowing floor inlays: rings and spokes
-  for (const [r, w] of [[12, 0.1], [24, 0.14], [35.7, 0.3]]){ const ring = new THREE.Mesh(new THREE.RingGeometry(r - w, r, 128), glowM(0x6a4ae0)); ring.material.opacity = 0.5; ring.rotation.x = -Math.PI/2; ring.position.y = 0.045; scene.add(ring); }
-  for (let i = 0; i < 12; i++){ const a = i/12*Math.PI*2, sp = new THREE.Mesh(new THREE.PlaneGeometry(11, 0.08), glowM(0x5a44c8)); sp.material.opacity = 0.4; sp.rotation.x = -Math.PI/2; sp.rotation.z = -a; sp.position.set(Math.cos(a)*29.8, 0.045, Math.sin(a)*29.8); scene.add(sp); }
+  for (const [r, w] of [[16, 0.12], [33, 0.16], [49.7, 0.35]]){ const ring = new THREE.Mesh(new THREE.RingGeometry(r - w, r, 128), glowM(0x6a4ae0)); ring.material.opacity = 0.5; ring.rotation.x = -Math.PI/2; ring.position.y = 0.045; scene.add(ring); }
+  for (let i = 0; i < 12; i++){ const a = i/12*Math.PI*2, sp = new THREE.Mesh(new THREE.PlaneGeometry(16, 0.09), glowM(0x5a44c8)); sp.material.opacity = 0.4; sp.rotation.x = -Math.PI/2; sp.rotation.z = -a; sp.position.set(Math.cos(a)*41.5, 0.045, Math.sin(a)*41.5); scene.add(sp); }
 }
 function buildDetails(){
   try {
     const gg = new THREE.ConeGeometry(0.05, 0.6, 3); gg.translate(0, 0.3, 0);
     const N = isMobile ? 2200 : 6500, gi = new THREE.InstancedMesh(gg, new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 1}), N), d = new THREE.Object3D(), col = new THREE.Color();
-    for (let i = 0; i < N; i++){ const a = Math.random()*6.283, r = 36.4 + Math.pow(Math.random(), 1.6)*32; d.position.set(Math.cos(a)*r, 0, Math.sin(a)*r); d.rotation.set(rand(-0.35, 0.35), rand(0, 6.28), rand(-0.35, 0.35)); d.scale.set(1, rand(0.5, 1.7), 1); d.updateMatrix(); gi.setMatrixAt(i, d.matrix);
+    for (let i = 0; i < N; i++){ const a = Math.random()*6.283, r = 50.4 + Math.pow(Math.random(), 1.6)*38; d.position.set(Math.cos(a)*r, 0, Math.sin(a)*r); d.rotation.set(rand(-0.35, 0.35), rand(0, 6.28), rand(-0.35, 0.35)); d.scale.set(1, rand(0.5, 1.7), 1); d.updateMatrix(); gi.setMatrixAt(i, d.matrix);
       col.setHSL(rand(0.25, 0.36), rand(0.3, 0.55), rand(0.14, 0.28)); if (gi.setColorAt) gi.setColorAt(i, col); }
     gi.receiveShadow = true; scene.add(gi);
   } catch(e){ console.warn('grass', e); }
   const stemM = new THREE.MeshStandardMaterial({color: 0xd8d0c0, roughness: 0.8});
-  for (let i = 0; i < 70; i++){ const a = Math.random()*6.283, r = rand(36.6, 45), c = pick([0x5ef0ff, 0xb07aff, 0x7aff9a]), g = new THREE.Group(), h = rand(0.15, 0.45);
+  for (let i = 0; i < 70; i++){ const a = Math.random()*6.283, r = rand(50.6, 62), c = pick([0x5ef0ff, 0xb07aff, 0x7aff9a]), g = new THREE.Group(), h = rand(0.15, 0.45);
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, h, 6), stemM); stem.position.y = h/2;
     const cap = new THREE.Mesh(new THREE.SphereGeometry(rand(0.08, 0.18), 10, 6, 0, Math.PI*2, 0, Math.PI/2), new THREE.MeshStandardMaterial({color: c, emissive: c, emissiveIntensity: 1.4, roughness: 0.5})); cap.position.y = h;
     const gs = glowSprite(c, 0.8, 0.5); gs.position.y = h; g.add(stem, cap, gs); g.position.set(Math.cos(a)*r, 0, Math.sin(a)*r); scene.add(g); }
   const rockM = new THREE.MeshStandardMaterial({color: 0x4a4458, roughness: 0.95, flatShading: true, normalMap: NMAP.stone || null});
-  for (let i = 0; i < 60; i++){ const a = Math.random()*6.283, r = rand(36.5, 58), g = new THREE.DodecahedronGeometry(rand(0.2, 0.8), 1); jag(g, 0.12);
+  for (let i = 0; i < 60; i++){ const a = Math.random()*6.283, r = rand(50.5, 76), g = new THREE.DodecahedronGeometry(rand(0.2, 0.8), 1); jag(g, 0.12);
     const m = new THREE.Mesh(g, rockM); m.position.set(Math.cos(a)*r, 0.1, Math.sin(a)*r); m.scale.y = rand(0.5, 1); m.rotation.y = rand(0, 6); m.castShadow = m.receiveShadow = true; scene.add(m); }
-  for (let i = 0; i < (isMobile ? 28 : 55); i++){ const sp = new THREE.Sprite(new THREE.SpriteMaterial({map: TEX.smoke, color: 0x4a3a7a, transparent: true, opacity: rand(0.18, 0.32), depthWrite: false})); const a = Math.random()*6.283, r = rand(10, 62);
+  for (let i = 0; i < (isMobile ? 28 : 55); i++){ const sp = new THREE.Sprite(new THREE.SpriteMaterial({map: TEX.smoke, color: 0x4a3a7a, transparent: true, opacity: rand(0.18, 0.32), depthWrite: false})); const a = Math.random()*6.283, r = rand(12, 82);
     sp.position.set(Math.cos(a)*r, rand(0.4, 1.4), Math.sin(a)*r); sp.scale.set(rand(10, 18), rand(3, 5), 1); sp.userData = {a, r, sp: rand(0.01, 0.03)*(Math.random() < 0.5 ? -1 : 1), y: sp.position.y}; scene.add(sp); mist.push(sp); }
   for (let i = 0; i < 18; i++){ const sp = new THREE.Sprite(new THREE.SpriteMaterial({map: TEX.smoke, color: 0x6a5a9a, transparent: true, opacity: rand(0.35, 0.6), depthWrite: false, fog: false})); const a = Math.random()*6.283, r = rand(80, 200);
     sp.position.set(Math.cos(a)*r, rand(55, 95), Math.sin(a)*r); sp.scale.setScalar(rand(50, 90)); sp.userData = {a, r, sp: rand(0.004, 0.01)}; scene.add(sp); hiClouds.push(sp); }
@@ -800,6 +844,11 @@ async function connectArena(name){
   if (!arena) return;
   try { arena.on('cast', d => handleRemoteCast(unwrap(d))); } catch(e){}
   try { arena.on('ko', d => handleKO(unwrap(d))); } catch(e){}
+  // duel XP: the wizard you hit is told how much damage they dealt
+  try { arena.on('hit', d => { d = unwrap(d); if (d && d.to === me.pid && !me.practice) gainXP(clamp(num(d.dmg), 0, 600)/35); }); } catch(e){}
+  try { arena.on('announce', d => { d = unwrap(d); const t = d && typeof d.text === 'string' ? d.text.slice(0, 120) : ''; if (t){ banners.push({str: t, color: '#ffe08a', life: 5, max: 5}); feed('Admin: ' + t); SFX.level(); } }); } catch(e){}
+  try { arena.on('kicked', () => kickedOut()); } catch(e){}
+  try { arena.on('adminResult', d => { d = unwrap(d) || {}; $('adminMsg2').textContent = d.ok ? `Done: ${d.action}` : `Admin error: ${d.error || 'failed'}`; if (d.error === 'not authorised'){ adminToken = null; try { sessionStorage.removeItem('rs_admin'); } catch(e){} renderAdmin(); } }); } catch(e){}
   try { arena.onPeers(list => handlePeers(list)); } catch(e){}
   pushPresence(true);
 }
@@ -821,7 +870,7 @@ function handlePeers(list){
     let P = peers.get(pid);
     if (!P){ P = {pid, rx: num(st.x), rz: num(st.z), lift: 0, wiz: makeWizard(robe, tierOf(lvl)), robe}; peers.set(pid, P); if (st.cast && st.cast.id) seenCasts.add(String(st.cast.id)); feed(`${cleanName(st.name)} entered the arena`); }
     if (tierOf(lvl) !== P.wiz.userData.tier){ const pos = P.wiz.position.clone(); disposeDeep(P.wiz); P.wiz = makeWizard(robe, tierOf(lvl)); P.wiz.position.copy(pos); burst3(V3(P.rx, 1.5, P.rz), makeStyle('holy'), 1); }
-    P.name = cleanName(st.name); P.x = clamp(num(st.x), -45, 45); P.z = clamp(num(st.z), -45, 45);
+    P.name = cleanName(st.name); P.x = clamp(num(st.x), -62, 62); P.z = clamp(num(st.z), -62, 62);
     P.hp = num(st.hp); P.maxHp = Math.max(1, num(st.maxHp) || 100); P.lvl = lvl; P.ko = !!st.ko; P.practice = !!st.practice;
     if (st.cast && st.cast.id && !seenCasts.has(String(st.cast.id))) handleRemoteCast(st.cast);
   }
@@ -836,10 +885,13 @@ function handleRemoteCast(raw){
   if (m.targetPid === me.pid) feed(`${m.fromName} cast ${m.spec.spell} at you!`);
   runSpell(m, null, null, null);
 }
+let arenaJoined = null;
+function leaveArena(){ if (arena){ try { arena.leave && arena.leave(); } catch(e){} } arena = null; arenaJoined = null; for (const P of peers.values()) disposeDeep(P.wiz); peers.clear(); renderPlayers(); }
+function kickedOut(){ leaveArena(); menuOpen = true; $('start').hidden = false; $('playBtn').textContent = 'Enter duel arena'; $('status').textContent = 'You were removed from the arena by the admin.'; }
 function handleKO(d){
   if (!d || typeof d !== 'object') return; const victim = cleanName(d.victimName), killer = cleanName(d.killerName);
   feed(`${killer} defeated ${victim}`);
-  if (d.killer === me.pid && d.victim !== me.pid){ banner(`You defeated ${victim}!`, '#ffd95a'); gainXP(8); }
+  if (d.killer === me.pid && d.victim !== me.pid){ banner(`You defeated ${victim}!`, '#ffd95a'); gainXP(15); }
 }
 function renderPlayers(){
   const el = $('plist'); el.textContent = '';
@@ -906,7 +958,7 @@ function sanitizeSpec(a){
 function sanitizeCast(m){
   if (!m || typeof m !== 'object' || typeof m.id !== 'string') return null;
   const strokes = Array.isArray(m.strokes) ? m.strokes.slice(0, 40).map(st => Array.isArray(st) ? st.slice(0, 80).filter(p => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1])).map(p => [clamp(+p[0], -1, 1), clamp(+p[1], -1, 1)]) : []).filter(s => s.length >= 2) : [];
-  const v = o => o && typeof o === 'object' ? {x: clamp(num(o.x), -50, 50), y: clamp(num(o.y), -5, 30), z: clamp(num(o.z), -50, 50)} : {x:0, y:0, z:0};
+  const v = o => o && typeof o === 'object' ? {x: clamp(num(o.x), -66, 66), y: clamp(num(o.y), -5, 30), z: clamp(num(o.z), -66, 66)} : {x:0, y:0, z:0};
   const spec = m.type === 'bless' ? null : sanitizeSpec(m.spec);
   if (m.type !== 'bless' && !spec) return null;
   return { id: m.id.slice(0, 20), type: m.type === 'bless' ? 'bless' : 'spell', from: String(m.from || '').slice(0, 20), fromName: cleanName(m.fromName), spec,
@@ -1083,11 +1135,11 @@ const BUILD = {
     return root;
   }
 };
-function spawnMonster(){
+function spawnMonster(forceType){
   const L = me.level, pool = [];
   for (const [k, T] of Object.entries(MTYPES)) if (L >= T.minL) for (let i = 0; i < (k === 'brute' ? 1 : k === 'wraith' ? 2 : 3); i++) pool.push(k);
-  const type = pick(pool), T = MTYPES[type], hpK = 1 + 0.18*(L-1);
-  const myA = Math.atan2(me.z, me.x), a = myA + Math.PI*rand(0.55, 1.45), r = 33;
+  const type = MTYPES[forceType] ? forceType : pick(pool), T = MTYPES[type], hpK = 1 + 0.18*(L-1);
+  const myA = Math.atan2(me.z, me.x), a = myA + Math.PI*rand(0.55, 1.45), r = 46;
   const mesh = BUILD[type](); mesh.traverse(c => { if (c.isMesh && c.material && c.material.blending !== THREE.AdditiveBlending) c.castShadow = true; });
   mesh.userData.mats.forEach(m => { m.userData.baseE = m.emissive.getHex(); m.userData.baseEI = m.emissiveIntensity; });
   scene.add(mesh);
@@ -1119,7 +1171,7 @@ let spawnTimer = 2;
 function updateMonsters(dt, time){
   const alive = monsters.filter(m => !m.dead).length;
   const cap = (peers.size ? 3 : 5) + Math.floor(me.level/3);
-  if (!me.ko){ spawnTimer -= dt; if (spawnTimer <= 0){ if (alive < cap) spawnMonster(); spawnTimer = Math.max(0.9, 3.0 - me.level*0.09)*rand(0.7, 1.3); } }
+  if (!me.ko && me.practice){ spawnTimer -= dt; if (spawnTimer <= 0){ if (alive < cap) spawnMonster(); spawnTimer = Math.max(0.9, 3.0 - me.level*0.09)*rand(0.7, 1.3); } }
   for (const m of monsters){
     const g = m.mesh, u = g.userData; m.t += dt; m.st += dt;
     if (m.dead){ m.deadT += dt; const k = Math.min(1, m.deadT/0.6);
@@ -1147,7 +1199,7 @@ function updateMonsters(dt, time){
       if (m.st > 0.35){ m.state = 'recover'; m.st = 0; }
     } else if (m.state === 'recover'){ m.x -= dx/d*spd*0.4*dt; m.z -= dz/d*spd*0.4*dt; if (m.st > 0.45){ m.state = 'chase'; m.st = 0; } }
     m.x += m.kbx*dt; m.z += m.kbz*dt; const kd = Math.pow(0.03, dt); m.kbx *= kd; m.kbz *= kd;
-    const rr = Math.hypot(m.x, m.z); if (rr > 44){ m.x *= 44/rr; m.z *= 44/rr; }
+    const rr = Math.hypot(m.x, m.z); if (rr > 60){ m.x *= 60/rr; m.z *= 60/rr; }
     if (m.fly) m.y = m.baseY + Math.sin(m.t*3)*0.3 - (m.state === 'attack' ? 1.0 : 0);
     g.position.set(m.x, m.y, m.z); g.rotation.y = Math.atan2(dx, dz);
     animateMonster(m, dt, time);
@@ -1198,8 +1250,10 @@ function animateMonster(m, dt, time){
 // ============================================================================================
 // ME: damage, xp, tiers
 // ============================================================================================
+const hitBuf = new Map(); let hitFlushT = 0;
 function damageMe(dmg, byName, byPid){
-  if (me.ko || dmg <= 0) return;
+  if (me.ko || dmg <= 0 || me.god) return;
+  if (byPid && arena) hitBuf.set(byPid, (hitBuf.get(byPid) || 0) + dmg);
   if (me.shieldT > 0) dmg *= 0.3;
   me.hp -= dmg; me.hurtT = 0.45; shake = Math.max(shake, 0.35); post.ab = Math.max(post.ab, 0.012); SFX.hurt(); presenceDirty = true;
   texts.push({p: V3(me.x, 2.8 + me.lift, me.z), str: '-' + Math.round(dmg), color: '#ff5a70', life: 0.9, max: 0.9, size: 22, pop: 1});
@@ -1275,17 +1329,17 @@ addEventListener('keyup', e => { const k = KEYMAP[e.code]; if (k) keys[k] = fals
 document.querySelectorAll('#pad button').forEach(b => { const k = b.dataset.k; b.addEventListener('pointerdown', e => { e.preventDefault(); keys[k] = true; }); for (const ev of ['pointerup','pointerleave','pointercancel']) b.addEventListener(ev, () => { keys[k] = false; }); });
 
 function toScreen(v){ const t = v.clone().project(camera); return {x: (t.x*0.5+0.5)*W, y: (-t.y*0.5+0.5)*H, ok: t.z < 1}; }
-function pickTarget(sx, sy){
-  let best = null, bd = 230;
-  for (const m of monsters){ if (m.dead || (m.state === 'spawn' && m.st < 0.4)) continue; const s = toScreen(monsterPos(m)); const d = Math.hypot(s.x-sx, s.y-sy); if (s.ok && d < bd){ bd = d; best = {kind:'monster', m}; } }
-  for (const P of peers.values()){ if (P.ko) continue; const s = toScreen(V3(P.rx, 1.2 + P.lift, P.rz)); const d = Math.hypot(s.x-sx, s.y-sy)/1.3; if (s.ok && d < bd){ bd = d; best = {kind:'player', P}; } }
+function pickTarget(sx, sy, box){
+  // the spell goes exactly where you drew it. It only locks onto a wizard or monster whose body is inside your drawing
+  const pad = 14, inBox = sc => box ? (sc.x >= box.x0 - pad && sc.x <= box.x1 + pad && sc.y >= box.y0 - pad && sc.y <= box.y1 + pad) : Math.hypot(sc.x - sx, sc.y - sy) < 40;
+  let best = null, bd = Infinity;
+  for (const P of peers.values()){ if (P.ko) continue; for (const h of [0.3, 1.2, 2.2]){ const sc = toScreen(V3(P.rx, h + P.lift, P.rz)); if (sc.ok && inBox(sc)){ const d = Math.hypot(sc.x - sx, sc.y - sy); if (d < bd){ bd = d; best = {kind:'player', P}; } break; } } }
+  for (const m of monsters){ if (m.dead || (m.state === 'spawn' && m.st < 0.4)) continue; for (const h of [0.2, 0.55, 0.95]){ const sc = toScreen(V3(m.x, m.y + m.T.h*h, m.z)); if (sc.ok && inBox(sc)){ const d = Math.hypot(sc.x - sx, sc.y - sy); if (d < bd){ bd = d; best = {kind:'monster', m}; } break; } } }
   if (best) return best;
   const dir = V3((sx/W)*2-1, -(sy/H)*2+1, 0.5).unproject(camera).sub(camera.position).normalize(); let p;
   if (dir.y < -0.02){ const t = -camera.position.y/dir.y; p = camera.position.clone().add(dir.multiplyScalar(t)); }
-  else p = camera.position.clone().add(V3(dir.x, 0, dir.z).normalize().multiplyScalar(30));
-  const r = Math.hypot(p.x, p.z); if (r > 42){ p.x *= 42/r; p.z *= 42/r; } p.y = 0;
-  // aim assist: if a monster is close to where you aimed on the ground, lock onto it
-  let nm = null, nd = 7; for (const m of monsters){ if (m.dead) continue; const d = Math.hypot(m.x - p.x, m.z - p.z); if (d < nd){ nd = d; nm = m; } } if (nm) return {kind:'monster', m: nm};
+  else p = camera.position.clone().add(V3(dir.x, 0, dir.z).normalize().multiplyScalar(40));
+  const r = Math.hypot(p.x, p.z); if (r > 58){ p.x *= 58/r; p.z *= 58/r; } p.y = 0;
   return {kind:'ground', p};
 }
 function targetPoint(T){ if (!T) return V3(); if (T.kind === 'monster') return T.m.dead ? V3(T.m.x, 0, T.m.z) : monsterPos(T.m); if (T.kind === 'player') return V3(T.P.rx, 1.0 + T.P.lift, T.P.rz); return T.p.clone(); }
@@ -1388,7 +1442,7 @@ async function finishDrawing(){
   const pts = all.flat(); if (pts.length < 4){ setAI('Draw anything to cast it', ''); return; }
   let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity; for (const p of pts){ x0=Math.min(x0,p.x); y0=Math.min(y0,p.y); x1=Math.max(x1,p.x); y1=Math.max(y1,p.y); }
   if (Math.max(x1-x0, y1-y0) < 18){ setAI('Too small', 'Draw a bit bigger'); return; }
-  const T = pickTarget((x0+x1)/2, (y0+y1)/2), local = localGuess(all);
+  const T = pickTarget((x0+x1)/2, (y0+y1)/2, {x0, y0, x1, y1}), local = localGuess(all);
   fadeStrokes.push({strokes: all, color: '#bfe6ff', life: 0.8, max: 0.8});
   if (local && local.id === 'cross' && all.length >= 2 && local.conf > 0.42){ tryBlessing(T); return; }
   const norm = normalizeStrokes(all); if (!norm.length) return;
@@ -1474,7 +1528,7 @@ function runSpell(msg, preview, live, hover){
     takeSketch(){ if (this.sketch && !this.sketchUsed){ this.sketchUsed = true; if (this.hover) this.hover.alive = false; return this.sketch; } return sketchMesh(msg.strokes, this.baseSt.hex); },
     tpl(){ return this._tpl || (this._tpl = sketchMesh(msg.strokes, this.baseSt.hex)); },
     // nearby monsters around the target, so multi-hit spells spread across enemies instead of wasting hits
-    targetsNear(r){ if (msg.targetPid) return []; const c = this.target(); return monsters.filter(m => !m.dead && !(m.state === 'spawn' && m.st < 0.4) && Math.hypot(m.x - c.x, m.z - c.z) < r).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z)); }
+    targetsNear(r){ if (msg.targetPid || !msg._monster) return []; const c = this.target(); return monsters.filter(m => !m.dead && !(m.state === 'spawn' && m.st < 0.4) && Math.hypot(m.x - c.x, m.z - c.z) < r).sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z)); }
   };
   if (preview) preview.userData.setColor(baseSt.hex);
   const w = wiz(); if (w){ setOrb(w, baseSt.hex); w.userData.castT = 1; }
@@ -2089,8 +2143,9 @@ function updateCamera(rdt){
   if (moonLight){ moonLight.position.set(me.x - 30, 50, me.z - 40); moonLight.target.position.set(me.x, 0, me.z); moonLight.target.updateMatrixWorld(); }
 }
 function updateMe(rdt, dt, time){
-  if (me.ko){ me.respawnT -= rdt; if (me.respawnT <= 0){ me.ko = false; me.hp = me.maxHp; me.mana = 100; $('ko').hidden = true; const a = Math.random()*Math.PI*2; me.x = Math.cos(a)*20; me.z = Math.sin(a)*20; presenceDirty = true; } }
-  me.mana = Math.min(100, me.mana + (me.practice ? 40 : 9 + me.level*0.5)*dt);
+  if (me.ko){ me.respawnT -= rdt; if (me.respawnT <= 0){ me.ko = false; me.hp = me.maxHp; me.mana = 100; $('ko').hidden = true; const a = Math.random()*Math.PI*2; me.x = Math.cos(a)*28; me.z = Math.sin(a)*28; presenceDirty = true; } }
+  me.mana = me.god ? 100 : Math.min(100, me.mana + (me.practice ? 40 : 9 + me.level*0.5)*dt);
+  hitFlushT -= rdt; if (hitFlushT <= 0){ hitFlushT = 0.5; if (arena && hitBuf.size){ for (const [to, d] of hitBuf){ try { arena.emit('hit', {to, from: me.pid, dmg: Math.round(d)}); } catch(e){} } } hitBuf.clear(); }
   me.shieldT = Math.max(0, me.shieldT - dt); me.hurtT = Math.max(0, me.hurtT - rdt);
   me.moving = false;
   if (!me.ko && !blessingMine){
@@ -2098,7 +2153,7 @@ function updateMe(rdt, dt, time){
     let mx = 0, mz = 0; const sp = 7*rdt;
     if (keys.w){ mx += fwd.x; mz += fwd.z; } if (keys.s){ mx -= fwd.x; mz -= fwd.z; } if (keys.d){ mx += right.x; mz += right.z; } if (keys.a){ mx -= right.x; mz -= right.z; }
     if (mx || mz){ const l = Math.hypot(mx, mz); me.x += mx/l*sp; me.z += mz/l*sp; presenceDirty = true; me.moving = true; }
-    const r = Math.hypot(me.x, me.z); if (r < 6){ const k = 6/(r || 1); me.x *= k; me.z *= k; } if (r > 29){ me.x *= 29/r; me.z *= 29/r; }
+    const r = Math.hypot(me.x, me.z); if (r < 6){ const k = 6/(r || 1); me.x *= k; me.z *= k; } if (r > 42){ me.x *= 42/r; me.z *= 42/r; }
   }
   myWiz.position.set(me.x, me.lift, me.z); myWiz.lookAt(0, me.lift, 0); myWiz.visible = !me.ko;
   animateWizard(myWiz, rdt, time, me.moving);
@@ -2128,11 +2183,11 @@ function drawOverlay(rdt){
   if (strokes.length && started){
     const all = strokes.flat();
     if (all.length > 3){ let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity; for (const p of all){ x0=Math.min(x0,p.x); y0=Math.min(y0,p.y); x1=Math.max(x1,p.x); y1=Math.max(y1,p.y); }
-      const T = pickTarget((x0+x1)/2, (y0+y1)/2), sc = toScreen(targetPoint(T));
+      const T = pickTarget((x0+x1)/2, (y0+y1)/2, {x0, y0, x1, y1}), sc = toScreen(targetPoint(T));
       if (sc.ok){ const col = T.kind === 'player' ? '#ff5a7a' : T.kind === 'monster' ? '#ffcf5a' : 'rgba(200,220,255,.75)', r = (T.kind === 'ground' ? 16 : 28)*(1 + Math.sin(performance.now()/110)*0.1);
         octx.save(); octx.strokeStyle = col; octx.lineWidth = 2.5; octx.shadowColor = col; octx.shadowBlur = 10; octx.beginPath(); octx.arc(sc.x, sc.y, r, 0, 7); octx.stroke();
         for (let i = 0; i < 4; i++){ const a = i*Math.PI/2 + performance.now()/600; octx.beginPath(); octx.moveTo(sc.x + Math.cos(a)*(r + 4), sc.y + Math.sin(a)*(r + 4)); octx.lineTo(sc.x + Math.cos(a)*(r + 13), sc.y + Math.sin(a)*(r + 13)); octx.stroke(); }
-        octx.font = '800 12px Nunito, sans-serif'; octx.fillStyle = col; octx.textAlign = 'center'; octx.fillText(T.kind === 'player' ? 'TARGET: ' + T.P.name : T.kind === 'monster' ? 'LOCKED ON' : '', sc.x, sc.y - r - 10); octx.restore(); }
+        octx.font = '800 12px Nunito, sans-serif'; octx.fillStyle = col; octx.textAlign = 'center'; octx.fillText(T.kind === 'player' ? 'TARGET: ' + T.P.name : T.kind === 'monster' ? 'LOCKED ON' : 'HERE', sc.x, sc.y - r - 10); octx.restore(); }
       const cx = complexity(strokes), rk = rankOf(cx); octx.save(); octx.font = '800 13px Nunito, sans-serif'; octx.textAlign = 'center'; octx.fillStyle = rk.color; octx.fillText(`${rk.stars} ${rk.name}`, (x0+x1)/2, y1 + 26); octx.restore(); }
     if (pendingTimer && !curStroke){ const last = strokes[strokes.length-1], lp = last[last.length-1], k = clamp((performance.now() - pendingStart)/pendingWait, 0, 1);
       octx.save(); octx.strokeStyle = 'rgba(255,255,255,.25)'; octx.lineWidth = 4; octx.beginPath(); octx.arc(lp.x, lp.y, 14, 0, 7); octx.stroke();
@@ -2174,6 +2229,7 @@ function drawOverlay(rdt){
   if (me.hurtT > 0){ const g = octx.createRadialGradient(W/2, H/2, Math.min(W, H)*0.3, W/2, H/2, Math.max(W, H)*0.7); g.addColorStop(0, 'rgba(255,0,30,0)'); g.addColorStop(1, `rgba(255,20,40,${me.hurtT})`); octx.fillStyle = g; octx.fillRect(0, 0, W, H); }
   // letterbox
   const lb = letterbox*H*0.1; if (lb > 0.5){ octx.fillStyle = '#000'; octx.fillRect(0, 0, W, lb); octx.fillRect(0, H - lb, W, lb); }
+  if (started && !me.practice && !peers.size && !blessingMine){ octx.save(); octx.textAlign = 'center'; octx.font = `800 ${clamp(W*0.018, 13, 17)}px Nunito, sans-serif`; octx.fillStyle = 'rgba(232,224,255,.85)'; octx.fillText('Duel arena: waiting for challengers. Share your link, or try Training to fight monsters.', W/2, H - 70); octx.restore(); }
   if (started && hintT > 0){ octx.globalAlpha = Math.min(1, hintT); octx.textAlign = 'center'; octx.font = `700 ${clamp(W*0.022, 15, 21)}px Nunito, sans-serif`; octx.fillStyle = '#e8e0ff'; octx.fillText('Draw anything on the screen: a dragon, a sword, a sun, a shark…', W/2, H*0.56); octx.globalAlpha = 1; }
 }
 let hintT = 7;
@@ -2242,23 +2298,65 @@ function begin(training){
   me.practice = training;
   if (training){ me.level = clamp(+$('trainLv').value || MAXLV, 1, MAXLV); me.xp = 0; } else { const s = store.get(); me.level = clamp(s.level || 1, 1, MAXLV); me.xp = s.xp || 0; store.set({name: me.name, level: me.level, xp: me.xp}); }
   me.maxHp = maxHpFor(me.level); me.hp = me.maxHp; me.mana = 100;
-  if (!started){ const a = Math.random()*Math.PI*2; me.x = Math.cos(a)*20; me.z = Math.sin(a)*20; }
+  if (!started){ const a = Math.random()*Math.PI*2; me.x = Math.cos(a)*28; me.z = Math.sin(a)*28; }
+  if (training){ leaveArena(); }
+  else { monsters.forEach(m => disposeDeep(m.mesh)); monsters = []; if (arena && arenaJoined !== arenaName) leaveArena(); }
   if (myWiz && myWiz.userData.tier !== tierOf(me.level)){ disposeDeep(myWiz); myWiz = null; }
   if (!myWiz) myWiz = makeWizard(me.robe, tierOf(me.level));
   if (!started) camPos.set(me.x*1.8, 9, me.z*1.8);
-  $('mode').textContent = training ? 'TRAINING: can’t be hurt or hurt other players' : `Arena: ${arenaName}`;
+  $('mode').textContent = training ? 'TRAINING: monsters, you can’t be hurt' : `DUEL ARENA: ${arenaName}`;
   $('start').hidden = true; started = true; menuOpen = false; presenceDirty = true;
   try { document.activeElement && document.activeElement.blur(); } catch(e){}
   setAI('Draw anything to cast it', aiSample ? 'The Spell Forge AI turns your drawing into a unique attack' : 'Spells are generated procedurally (AI offline)', null);
   if (aiSample && !aiOK){ aiSample('Reply with the single word OK.', {modelTier: 'quick'}).then(() => { aiOK = true; }).catch(e => { if (e && e.code === 'not_granted') aiSample = null; }); }
-  if (!arena) connectArena(arenaName); else pushPresence(true);
+  if (!training){ if (!arena){ arenaJoined = arenaName; connectArena(arenaName); } else pushPresence(true); }
 }
+// ---------------- admin console ----------------
+let adminToken = null; try { adminToken = sessionStorage.getItem('rs_admin'); } catch(e){}
+function openAdmin(){ menuOpen = true; $('adminOv').hidden = false; renderAdmin(); }
+function closeAdmin(){ $('adminOv').hidden = true; menuOpen = !$('start').hidden || !started; }
+function renderAdmin(){
+  $('adminLogin').hidden = !!adminToken; $('adminPanel').hidden = !adminToken; $('adminOut').hidden = !adminToken;
+  if (!adminToken) return;
+  $('aLv').value = me.level; $('aLvOut').textContent = me.level; $('aGod').checked = !!me.god;
+  const box = $('aPlayers'); box.textContent = '';
+  if (!peers.size){ const d = document.createElement('div'); d.className = 'tip'; d.textContent = arena ? 'No other players in your arena right now.' : 'Join the duel arena to see players.'; box.append(d); }
+  for (const P of peers.values()){ const row = document.createElement('div'); row.className = 'pr'; const n = document.createElement('span'); n.textContent = `${P.name} · Lv${P.lvl}`; const k = document.createElement('button'); k.textContent = 'Kick';
+    k.onclick = () => adminSend('kick', {pid: P.pid}); row.append(n, k); box.append(row); }
+}
+function adminSend(action, data){ if (!arena || !arena.admin){ $('adminMsg2').textContent = 'Join the duel arena first (this only works on your own website).'; return; } arena.admin(adminToken, action, data || {}); $('adminMsg2').textContent = 'Sending…'; }
+async function adminLogin(){
+  const pw = $('adminPw').value; if (!pw) return; $('adminMsg').textContent = 'Checking…';
+  try { const r = await fetch('/api/admin/login', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({password: pw})});
+    if (r.ok){ const j = await r.json(); adminToken = j.token; try { sessionStorage.setItem('rs_admin', adminToken); } catch(e){} $('adminPw').value = ''; $('adminMsg').textContent = ''; renderAdmin(); }
+    else $('adminMsg').textContent = r.status === 503 ? 'No admin password is set up on this site yet (see README).' : r.status === 429 ? 'Too many tries. Wait a minute.' : 'Wrong password.';
+  } catch(e){ $('adminMsg').textContent = 'The admin console only works on your own website.'; }
+}
+function adminSetLevel(lv){
+  lv = clamp(Math.round(lv), 1, MAXLV); const oldTier = tierOf(me.level); me.level = lv; me.xp = 0; me.maxHp = maxHpFor(lv); me.hp = me.maxHp; me.mana = 100; presenceDirty = true;
+  if (!me.practice) store.set({name: me.name, level: me.level, xp: me.xp});
+  if (myWiz && tierOf(lv) !== oldTier){ const pos = myWiz.position.clone(); disposeDeep(myWiz); myWiz = makeWizard(me.robe, tierOf(lv)); myWiz.position.copy(pos); burst3(V3(me.x, 1.5, me.z), makeStyle('holy'), 1.5); }
+  updateHUD(); renderPlayers();
+  $('adminMsg2').textContent = `Level set to ${lv} (${TIERS[tierOf(lv)]}).`;
+}
+Object.keys(MTYPES).forEach(k => { const b = document.createElement('button'); b.textContent = 'Spawn ' + k; b.onclick = () => { if (!started || !me.practice){ $('adminMsg2').textContent = 'Monsters only appear in Training.'; return; } spawnMonster(k); $('adminMsg2').textContent = `Spawned a ${k}.`; }; $('aSpawn').append(b); });
+$('adminBtn').onclick = openAdmin; $('adminClose').onclick = closeAdmin; $('adminGo').onclick = adminLogin;
+$('adminPw').addEventListener('keydown', e => { if (e.key === 'Enter') adminLogin(); });
+$('adminOut').onclick = () => { adminToken = null; try { sessionStorage.removeItem('rs_admin'); } catch(e){} renderAdmin(); };
+$('aLv').oninput = () => { $('aLvOut').textContent = $('aLv').value; };
+$('aSetLv').onclick = () => adminSetLevel(+$('aLv').value);
+$('aHeal').onclick = () => { me.hp = me.maxHp; me.mana = 100; me.ko = false; $('ko').hidden = true; presenceDirty = true; updateHUD(); $('adminMsg2').textContent = 'Healed.'; };
+$('aGod').onchange = () => { me.god = $('aGod').checked; $('adminMsg2').textContent = me.god ? 'God mode on.' : 'God mode off.'; };
+$('aBless').onclick = () => { if (!started || me.ko || blessingMine){ $('adminMsg2').textContent = 'Enter an arena first.'; return; } closeAdmin(); $('start').hidden = true; menuOpen = false; const lv = me.level; if (me.level < 7) me.level = 7; me.mana = 100; tryBlessing(null); me.level = lv; };
+$('aClear').onclick = () => { monsters.forEach(m => disposeDeep(m.mesh)); monsters = []; $('adminMsg2').textContent = 'Monsters cleared.'; };
+$('aSend').onclick = () => { const t = $('aText').value.trim(); if (t){ adminSend('announce', {text: t}); $('aText').value = ''; } };
+addEventListener('keydown', e => { if (e.code === 'Backquote' && e.target.tagName !== 'INPUT'){ $('adminOv').hidden ? openAdmin() : closeAdmin(); } });
 $('nameIn').value = saved.name || '';
 const trainOut = () => { const v = +$('trainLv').value; $('trainLvOut').textContent = `${v} · ${TIERS[tierOf(v)]}`; };
 $('trainLv').addEventListener('input', trainOut); trainOut();
 $('playBtn').onclick = () => begin(false);
 $('trainBtn').onclick = () => begin(true);
-$('menuBtn').onclick = () => { menuOpen = true; $('start').hidden = false; $('playBtn').textContent = 'Back to arena'; };
+$('menuBtn').onclick = () => { menuOpen = true; $('start').hidden = false; $('playBtn').textContent = 'Enter duel arena'; };
 $('muteBtn').onclick = () => { muted = !muted; $('muteBtn').textContent = muted ? 'Sound off' : 'Sound on'; };
 addEventListener('resize', resize);
 resize(); updateStatus();

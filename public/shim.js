@@ -52,6 +52,7 @@
       ws.onopen = () => { open = true; if (myPresence) ws.send(JSON.stringify({ t: 'presence', p: myPresence })); queue.splice(0).forEach(s => ws.send(s)); };
       ws.onmessage = e => {
         let m; try { m = JSON.parse(e.data); } catch (_) { return; }
+        if (m.t === 'event' && m.topic === 'kicked') closed = true; // don't auto-reconnect after being removed
         if (m.t === 'event' && handlers[m.topic]) { try { handlers[m.topic](m.data); } catch (err) { console.error(err); } }
         else if (m.t === 'peers' && peersCb) { try { peersCb(m.list); } catch (err) { console.error(err); } }
       };
@@ -65,6 +66,7 @@
       // the game also tucks its last spell into presence as a backup; over a WebSocket that is not needed, so keep presence small
       presence(p) { const q = Object.assign({}, p); delete q.cast; myPresence = q; send({ t: 'presence', p: q }); },
       onPeers(fn) { peersCb = fn; },
+      admin(token, action, data) { if (open) { try { ws.send(JSON.stringify(Object.assign({}, data || {}, { t: 'admin', token, action }))); } catch (e) {} } },
       leave() { closed = true; try { ws && ws.close(); } catch (e) {} }
     });
   }

@@ -3,6 +3,7 @@
 //   POST /api/forge        → streams the Spell Forge AI's answer from Claude (needs the ANTHROPIC_API_KEY secret)
 //   GET  /api/room/<name>  → WebSocket for a multiplayer arena (one Durable Object per arena name)
 //   GET  /api/health       → tells the page which features are switched on
+//   POST /api/admin/login  → checks the ADMIN_PASSWORD secret and hands out a 12-hour admin token
 
 const MAX_PROMPT = 16000;          // characters
 const MAX_IMAGE = 600000;          // base64 characters (~450 KB)
@@ -14,7 +15,11 @@ export default {
     const url = new URL(request.url);
 
     if (url.pathname === '/api/health') {
-      return Response.json({ ai: !!env.ANTHROPIC_API_KEY, multiplayer: true }, { headers: { 'cache-control': 'no-store' } });
+      return Response.json({ ai: !!env.ANTHROPIC_API_KEY, multiplayer: true, admin: !!env.ADMIN_PASSWORD }, { headers: { 'cache-control': 'no-store' } });
+    }
+    if (url.pathname === '/api/admin/login') {
+      if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      return adminLogin(request, env);
     }
     if (url.pathname === '/api/forge') {
       if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
@@ -103,11 +108,42 @@ export async function pipeText(sse, writable) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Admin: password lives only in the ADMIN_PASSWORD secret; tokens are signed with it and expire
+// ---------------------------------------------------------------------------------------------
+const loginHits = new Map();
+async function sha256(text) { return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))); }
+function sameBytes(a, b) { if (a.length !== b.length) return false; let r = 0; for (let i = 0; i < a.length; i++) r |= a[i] ^ b[i]; return r === 0; }
+async function sign(secret, msg) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(msg)));
+}
+const hex = bytes => [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+export async function makeToken(env, hours = 12) { const exp = String(Date.now() + hours*3600e3); return exp + '.' + hex(await sign(env.ADMIN_PASSWORD, 'admin:' + exp)); }
+export async function verifyToken(token, env) {
+  if (!env || !env.ADMIN_PASSWORD || typeof token !== 'string' || token.length > 200) return false;
+  const [exp, sig] = token.split('.');
+  if (!exp || !sig || !/^\d+$/.test(exp) || Number(exp) < Date.now()) return false;
+  return sameBytes(new TextEncoder().encode(hex(await sign(env.ADMIN_PASSWORD, 'admin:' + exp))), new TextEncoder().encode(sig));
+}
+async function adminLogin(request, env) {
+  if (!env.ADMIN_PASSWORD) return new Response('Admin not configured', { status: 503 });
+  const ip = request.headers.get('cf-connecting-ip') || 'unknown', now = Date.now(), h = loginHits.get(ip) || { n: 0, reset: now + 60000 };
+  if (now > h.reset) { h.n = 0; h.reset = now + 60000; }
+  h.n++; loginHits.set(ip, h); if (loginHits.size > 5000) loginHits.clear();
+  if (h.n > 8) return new Response('Too many tries', { status: 429 });
+  let body; try { body = await request.json(); } catch (e) { return new Response('Bad JSON', { status: 400 }); }
+  const pw = typeof body.password === 'string' ? body.password.slice(0, 200) : '';
+  if (!sameBytes(await sha256(pw), await sha256(env.ADMIN_PASSWORD))) return new Response('Wrong password', { status: 401 });
+  return Response.json({ token: await makeToken(env) }, { headers: { 'cache-control': 'no-store' } });
+}
+
+// ---------------------------------------------------------------------------------------------
 // Multiplayer arena: relays spell casts and keeps everyone's position/HP ("presence") in sync
 // ---------------------------------------------------------------------------------------------
 export class Room {
   constructor(ctx, env) {
     this.ctx = ctx;
+    this.env = env;
     this.sessions = new Map(); // WebSocket -> { id, presence }
     this.timer = null;
   }
@@ -141,7 +177,32 @@ export class Room {
     } else if (m.t === 'emit' && typeof m.topic === 'string' && m.topic.length <= 32) {
       const out = JSON.stringify({ t: 'event', topic: m.topic, data: m.data, from: s.id });
       for (const w of this.sessions.keys()) if (w !== ws) { try { w.send(out); } catch (e) {} }
+    } else if (m.t === 'admin') {
+      this.onAdmin(ws, m);
     }
+  }
+
+  async onAdmin(ws, m) {
+    const reply = data => { try { ws.send(JSON.stringify({ t: 'event', topic: 'adminResult', data })); } catch (e) {} };
+    if (!(await verifyToken(m.token, this.env))) return reply({ ok: false, error: 'not authorised' });
+    if (m.action === 'announce') {
+      const text = String(m.text || '').slice(0, 120);
+      if (!text) return reply({ ok: false, error: 'empty announcement' });
+      const out = JSON.stringify({ t: 'event', topic: 'announce', data: { text } });
+      for (const w of this.sessions.keys()) { try { w.send(out); } catch (e) {} }
+      return reply({ ok: true, action: 'announce' });
+    }
+    if (m.action === 'kick') {
+      for (const [w, o] of this.sessions) {
+        if (o.presence && o.presence.pid === m.pid) {
+          try { w.send(JSON.stringify({ t: 'event', topic: 'kicked', data: {} })); w.close(1000, 'kicked'); } catch (e) {}
+          this.sessions.delete(w); this.schedulePeers();
+          return reply({ ok: true, action: 'kick' });
+        }
+      }
+      return reply({ ok: false, error: 'player not found' });
+    }
+    return reply({ ok: false, error: 'unknown action' });
   }
 
   // presence changes many times a second; send everyone a combined list at most 10 times a second

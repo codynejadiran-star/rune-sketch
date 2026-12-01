@@ -45,6 +45,22 @@ To let Claude read drawings and invent attacks:
 The models are set in `wrangler.toml` (`MODEL_QUICK` for normal drawings, `MODEL_SMART` for Legendary ones).
 Change them there if Anthropic releases newer ones, then deploy again.
 
+## Admin console
+
+Open it from the **Admin console** link on the start screen, or press the **`** key (top-left of the keyboard) in game.
+It needs a password, which you set as a secret in Cloudflare so it never appears in the public code:
+
+1. Cloudflare dashboard → **Workers & Pages** → **rune-sketch** → **Settings** → **Variables and Secrets** → **Add**.
+2. Type: **Secret**, Variable name: `ADMIN_PASSWORD`, Value: your password. Click **Deploy** / **Save**.
+
+(Or from a terminal: `npx wrangler secret put ADMIN_PASSWORD`.)
+
+What it can do:
+- **Me:** set your level (1–25), full heal, God mode (no damage, endless mana), cast Brother Amen's Blessing any time.
+  These change your own game only.
+- **Monsters (Training):** spawn any monster type, or clear them all.
+- **Duel arena:** send an announcement banner to everyone in your arena, or kick a player out.
+
 ## 3. Update the game
 
 **Quick way:** replace `public/index.html` with the new version, then run:
