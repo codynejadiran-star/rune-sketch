@@ -721,9 +721,9 @@ function normalizeStrokes(strokes){
 }
 function drawingBlob(norm){
   return new Promise(res => {
-    const c = document.createElement('canvas'); c.width = c.height = 224; const g = c.getContext('2d');
-    g.fillStyle = '#000'; g.fillRect(0,0,224,224); g.strokeStyle = '#fff'; g.lineWidth = 5; g.lineCap = 'round'; g.lineJoin = 'round';
-    for (const st of norm){ g.beginPath(); st.forEach((p,i) => { const x = 112 + p[0]*182, y = 112 - p[1]*182; i ? g.lineTo(x,y) : g.moveTo(x,y); }); g.stroke(); }
+    const c = document.createElement('canvas'); c.width = c.height = 320; const g = c.getContext('2d');
+    g.fillStyle = '#000'; g.fillRect(0,0,320,320); g.strokeStyle = '#fff'; g.lineWidth = 6; g.lineCap = 'round'; g.lineJoin = 'round';
+    for (const st of norm){ g.beginPath(); st.forEach((p,i) => { const x = 160 + p[0]*262, y = 160 - p[1]*262; i ? g.lineTo(x,y) : g.moveTo(x,y); }); g.stroke(); }
     try { c.toBlob(b => res(b), 'image/png'); } catch(e){ res(null); }
   });
 }
@@ -923,6 +923,7 @@ const ACTIONS = {
   spikes:{count:[3,24,8], height:[1,8,3], kind:['rock','ice','crystal','bone','thorn','obsidian']},
   vortex:{radius:[1,8,4], dur:[1,4,2.5]},
   shield:{dur:[2,8,5]},
+  heal:{amount:[0.1,0.6,0.3]},
   shockwave:{at:['target','caster','form'], radius:[2,14,7]},
   crescent:{width:[1,8,3], speed:[10,40,22]},
   camera:{move:['shake','punch','orbit','low','top'], amount:[0,1,0.5], dur:[0.3,2,1]},
@@ -1258,7 +1259,7 @@ const hitBuf = new Map(); let hitFlushT = 0;
 function damageMe(dmg, byName, byPid){
   if (me.ko || dmg <= 0 || me.god) return;
   if (byPid && arena) hitBuf.set(byPid, (hitBuf.get(byPid) || 0) + dmg);
-  if (me.shieldT > 0) dmg *= 0.3;
+  if (me.shieldT > 0){ dmg *= 0.3; emitSparks(V3(me.x, 1.4 + me.lift, me.z), makeStyle('holy'), 18, 7, {up: 2}); SFX.crystal(); }
   me.hp -= dmg; me.hurtT = 0.45; shake = Math.max(shake, 0.35); post.ab = Math.max(post.ab, 0.012); SFX.hurt(); presenceDirty = true;
   texts.push({p: V3(me.x, 2.8 + me.lift, me.z), str: '-' + Math.round(dmg), color: '#ff5a70', life: 0.9, max: 0.9, size: 22, pop: 1});
   if (me.hp <= 0){
@@ -1355,12 +1356,14 @@ function targetPoint(T){ if (!T) return V3(); if (T.kind === 'monster') return T
 // ============================================================================================
 // THE SPELL FORGE AI
 // ============================================================================================
-const AI_PROMPT = `You are the Spell Forge AI of a 3D wizard battle game. The image is a player's sketch (white on black). Identify it, imagine the attack the player is hoping for when they drew it, then write that attack as an animation script.
+const AI_PROMPT = `You are the Spell Forge AI of a 3D wizard battle game. The image is a player's sketch (white on black). Look carefully and identify exactly what it is, imagine what the player is hoping for when they drew it, then write that as an animation script.
+RECOGNITION: "thing" must be the specific everyday object, creature or symbol drawn (e.g. "shield", "shark", "house", "stick figure", "cat", "sword", "fist", "sun", "rocket"). Kids' drawings are simple: a circle with rays is a sun, a circle with a face is a face, a U-shape with a point is a shield, a cloud shape is a cloud. If it is truly an abstract mark, name the shape ("zigzag", "spiral", "star", "curved line"). Never answer "something", "sketch", "drawing" or "abstract".
+COMMON SENSE: think about what the object is FOR. Protective things (shield, wall, armour, helmet, bubble, umbrella, castle, dome, force field) DEFEND the caster: use shield (and form spin of the thing) and NO attack steps. Healing things (heart, potion, medkit, bandage, apple, plaster) HEAL the caster: use heal + shield, NO attack steps. Weapons attack. Animals act like that animal. Vehicles travel and crash. Everyday objects do something sensible and fun (a banana boomerangs, a pizza spins like a saw blade, a book slams shut).
 Reply with ONLY minified JSON (no spaces, no newlines), keys in EXACTLY this order: thing,idea,spell,element,colors,power,flavor,steps
 {"thing":"1-3 words","idea":"one sentence: what the drawn thing does in the attack","spell":"max 4 words","element":STYLE,"colors":["#main","#deep","#accent"],"power":1-10,"flavor":"max 8 words","steps":[...]}
 STYLE: fire|frost|electric|void|holy|nature|water|shadow|arcane|earth|wind|toxic|solar|cosmic
 Step: {"do":ACTION,"t":0-4,...}; any step may add "element".
-charge{dur 0.2-1.2} | sigil{at:caster|target,size 1-4} | form{at:caster|sky|target,size 1-8,motion,dur 0.5-3}: the drawn thing itself appears as a solid 3D object. motion: smash=a GIANT version descends from the sky and smashes into the ground at the target | fall=drops from the sky spinning | rise=erupts giant from the ground | slam=rises giant then topples onto target | fly=rams the target | leap=jumps in an arc onto target | swarm=many copies fly in and dive | breathe=hovers near target spewing its element | stomp=giant marches to target stomping | orbit=circles target | spin=hovers by caster (use with from:"form" shots) || projectile{count 1-16,shape:orb|drawing|shard|spear|blade|comet,from:caster|sky|form,speed 8-40,arc 0-1,spread 0-1,size 0.3-3,stagger 0-0.3} | beam{from:caster|sky|form,width 0.2-3,dur 0.3-2} | rain{count 3-40,shape,radius 1-8,dur 0.5-3} | lightning{count 1-10,radius 1-8} | explosion{at:target|caster|form,radius 1-10} | shockwave{at:target|caster|form,radius 2-14} expanding ground ring | crescent{width 1-8,speed 10-40} a curved energy wave rolling along the ground | pillar{count 1-8,radius 0.5-3,height 3-30} | wave{width 1-8} | spikes{count 3-24,height 1-8,kind:rock|ice|crystal|bone|thorn|obsidian} | vortex{radius 1-8,dur 1-4} | shield{dur 2-8} | camera{move:shake|punch|orbit|low|top,amount 0-1,dur 0.3-2} | slowmo{dur 0.1-1.5,scale 0.1-0.8} | flash{}
+charge{dur 0.2-1.2} | sigil{at:caster|target,size 1-4} | form{at:caster|sky|target,size 1-8,motion,dur 0.5-3}: the drawn thing itself appears as a solid 3D object. motion: smash=a GIANT version descends from the sky and smashes into the ground at the target | fall=drops from the sky spinning | rise=erupts giant from the ground | slam=rises giant then topples onto target | fly=rams the target | leap=jumps in an arc onto target | swarm=many copies fly in and dive | breathe=hovers near target spewing its element | stomp=giant marches to target stomping | orbit=circles target | spin=hovers by caster (use with from:"form" shots) || projectile{count 1-16,shape:orb|drawing|shard|spear|blade|comet,from:caster|sky|form,speed 8-40,arc 0-1,spread 0-1,size 0.3-3,stagger 0-0.3} | beam{from:caster|sky|form,width 0.2-3,dur 0.3-2} | rain{count 3-40,shape,radius 1-8,dur 0.5-3} | lightning{count 1-10,radius 1-8} | explosion{at:target|caster|form,radius 1-10} | shockwave{at:target|caster|form,radius 2-14} expanding ground ring | crescent{width 1-8,speed 10-40} a curved energy wave rolling along the ground | pillar{count 1-8,radius 0.5-3,height 3-30} | wave{width 1-8} | spikes{count 3-24,height 1-8,kind:rock|ice|crystal|bone|thorn|obsidian} | vortex{radius 1-8,dur 1-4} | shield{dur 2-8} protects the caster | heal{amount 0.1-0.6} heals the caster | camera{move:shake|punch|orbit|low|top,amount 0-1,dur 0.3-2} | slowmo{dur 0.1-1.5,scale 0.1-0.8} | flash{}
 THE ATTACK MUST BE THE DRAWN THING DOING WHAT IT REALLY DOES, AS BIG AND LITERAL AS THE PLAYER WOULD IMAGINE. Prefer ONE giant form of the thing over many small projectiles. Use shape "drawing" (not orb) whenever copies of the thing fly. Guide:
 fist/hammer/hand/foot/boulder/anvil → form smash at target size 6-8, then shockwave at target, rock spikes, camera punch
 sword/axe/scythe/knife → form fall or rain of drawing copies, plus crescent slashes
@@ -1373,7 +1376,7 @@ tree/plant/flower/vine → form rise + thorn spikes
 volcano/mountain → form rise + fire pillars + comet rain
 sun/star/eye/face → form spin in sky + beam from form
 cloud/storm → form spin in sky + lightning + rain
-tornado/spiral/whirlpool → vortex | heart/shield/house/wall → shield
+tornado/spiral/whirlpool → vortex | shield/wall/castle/armour/umbrella → form spin + shield (defence only) | heart/potion/medkit → heal + shield (no attack)
 curved line/arc/moon/wave → crescent + shockwave | skull → swarm shadow + vortex | rocket/plane/car/train → form fly + explosion | snake/worm → form leap (toxic) | anything else → invent something equally literal
 COMPLEXITY: match the step count asked below. Detailed drawings get multi-phase spells: several forms, element combos, build-up, escalation and a grand finale. Put the FIRST step at t 0. Direct it like an anime trailer with camera moves and slowmo on the biggest hit.
 Example: {"thing":"fist","idea":"a giant fist falls from the sky and smashes the ground, sending out a shockwave","spell":"Titan's Verdict","element":"earth","colors":["#c88a4a","#4a2a10","#ffd08a"],"power":7,"flavor":"The heavens punch down.","steps":[{"do":"sigil","t":0,"at":"target","size":3},{"do":"form","t":0,"at":"sky","motion":"smash","size":7,"dur":1.4},{"do":"camera","t":0.1,"move":"low","dur":1.3},{"do":"shockwave","t":1.4,"at":"target","radius":10},{"do":"spikes","t":1.5,"count":12,"height":3,"kind":"rock"},{"do":"camera","t":1.4,"move":"punch","amount":1},{"do":"slowmo","t":1.4,"dur":0.4,"scale":0.25}]}
@@ -1382,7 +1385,7 @@ async function askAI(norm, ctrl, onPartial, cx){
   if (!aiSample) return null;
   const to = setTimeout(() => ctrl.abort(), 16000);
   try {
-    const opts = {modelTier: (cx || 0) >= 0.7 ? 'default' : 'quick', signal: ctrl.signal, cache: false, onText: ({text}) => { try { onPartial(text || ''); } catch(e){ console.error(e); } }};
+    const opts = {modelTier: 'default', signal: ctrl.signal, cache: false, onText: ({text}) => { try { onPartial(text || ''); } catch(e){ console.error(e); } }};
     const rk = rankOf(cx || 0);
     const lim = levelLimits(me.level), locked = Object.entries(LOCKS).filter(([k, v]) => me.level < v).map(([k]) => k.replace('form:', 'form motion '));
     let prompt = AI_PROMPT + `\nDrawing detail: ${rk.name} (${(cx || 0).toFixed(2)}). Write ${rk.steps}.\nThe caster is level ${me.level}: use at most ${lim.steps} steps and sizes up to ${lim.size.toFixed(1)}${locked.length ? '; these are NOT unlocked yet, do not use them: ' + locked.join(', ') : ''}.`;
@@ -1456,13 +1459,14 @@ function isArcStroke(strokes){
   return Math.abs(sum) > 0.6 && abs < Math.abs(sum)*1.6 + 0.4;
 }
 // the first spell forged for an object is remembered, so drawing it again gives the same attack (scaled by your skill)
-const BOOK_KEY = 'runesketch_book';
+const BOOK_KEY = 'runesketch_book2'; // v2: saved before the common-sense rules are dropped
 function normThing(t){ return String(t || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/^(a|an|the|some)\s+/, '').replace(/\s+/g, ' ').trim().replace(/([^s])s$/, '$1'); }
 const BOOK_SKIP = new Set(['', 'something', 'sketch', 'scribble', 'your sketch', 'curved line', 'cross', 'line', 'shape', 'drawing']);
 function bookGet(thing){ const k = normThing(thing); if (BOOK_SKIP.has(k)) return null; try { const b = JSON.parse(localStorage.getItem(BOOK_KEY) || '{}'); return b[k] || null; } catch(e){ return null; } }
 function bookPut(thing, spec){ const k = normThing(thing); if (BOOK_SKIP.has(k) || !spec || !spec.steps || !spec.steps.length) return;
   try { const b = JSON.parse(localStorage.getItem(BOOK_KEY) || '{}'); if (b[k]) return; const keys = Object.keys(b); if (keys.length > 150) delete b[keys[0]];
     b[k] = {spell: spec.spell, element: spec.element, colors: spec.colors, power: spec.power, flavor: spec.flavor, idea: spec.idea, steps: spec.steps.map(x => { const c = Object.assign({}, x); delete c.dmg; return c; })}; localStorage.setItem(BOOK_KEY, JSON.stringify(b)); } catch(e){} }
+const GUARD_RE = /\b(shield|wall|armou?r|helmet|bubble|barrier|fort|fortress|castle|umbrella|dome|force ?field|shell|gate|door)\b/, HEAL_RE = /\b(heart|potion|medkit|med kit|first aid|bandage|plaster|band aid|apple|health|pill|elixir)\b/;
 const FIST_RE = /\b(fist|punch|knuckle|gauntlet|boxing glove)/;
 function localGuess(strokesScreen){
   const res = REC.recognize(strokesScreen); if (!res) return null;
@@ -1585,11 +1589,13 @@ function runSpell(msg, preview, live, hover){
   const enhance = s => { if (s.size) s.size = Math.min(s.size*k, 9); if (s.radius) s.radius = Math.min(s.radius*k, 11); if (s.width) s.width = Math.min(s.width*k, 3.5); if (s.height) s.height = Math.min(s.height*k, 34);
     if (s.do === 'rain' || s.do === 'spikes') s.count = Math.min(Math.round(s.count*(0.8 + cx*0.6)), 48); if (s.do === 'lightning' || s.do === 'pillar') s.count = Math.min(Math.round(s.count*(0.9 + cx*0.4)), 12);
     if (s.do === 'projectile') s.count = Math.min(Math.round(s.count*(0.9 + cx*0.5)), 20); return s; };
+  const thingL = String(spec.thing || '').toLowerCase(), mode = GUARD_RE.test(thingL) ? 'guard' : HEAL_RE.test(thingL) ? 'heal' : null;
+  if (mode){ pending.push({do: 'shield', t: 0, dur: 4 + (spec.power || 5)*0.45, dmg: 0, guard: true}); if (mode === 'heal') pending.push({do: 'heal', t: 0.15, amount: 0.15 + (spec.power || 5)*0.035}); }
   if (cx >= 0.45) pending.push({do: 'sigil', t: 0, at: 'caster', size: 1.5 + cx*2.5});
   if (cx >= 0.7) pending.push({do: 'charge', t: 0, dur: 0.35});
   addFx({real: false, update(dt){
     t += dt;
-    while (consumed < src.length){ const raw = src[consumed++]; if (aiTaken >= lim.steps) continue; aiTaken++; pending.push(limitStep(enhance(Object.assign({}, raw)), lvl)); }
+    while (consumed < src.length){ const raw = src[consumed++]; if (aiTaken >= lim.steps) continue; if (mode && (isDamaging(raw) || raw.do === 'shield' || raw.do === 'heal')) continue; aiTaken++; pending.push(limitStep(enhance(Object.assign({}, raw)), lvl)); }
     for (let i = 0; i < pending.length; i++){ const s = pending[i]; if (s.t <= t){ pending.splice(i--, 1); s.dmg = isDamaging(s) ? run.allot() : run.budget*0.15; ran.push(s);
       if (!punched && cx >= 0.45 && isDamaging(s)){ punched = true; pending.push({do: 'camera', t: t + 0.5, move: 'punch', amount: 0.5 + cx*0.5, dur: 0.5}, {do: 'flash', t: t + 0.5}); }
       try { ACT[s.do](run, s); } catch(e){ console.error('step', s.do, e); } } }
@@ -1597,10 +1603,10 @@ function runSpell(msg, preview, live, hover){
     if (run.sketch && !run.sketchUsed && t > 0.5){ try { ACT.form(run, {do: 'form', t, at: 'caster', motion: 'spin', size: 2.2 + cx*2.2, dur: 1.8 + cx*1.2, dmg: 0}); } catch(e){ run.sketchUsed = true; absorb(run, run.sketch); } }
     const finished = (!live || live.done) && consumed >= src.length && !pending.length;
     if (finished){
-      if (!closer && !ran.some(isDamaging) && !ran.some(s => s.do === 'shield')){ closer = true; pending.push({do: 'explosion', t: t + 0.1, at: 'target', radius: 4}); return true; }
+      if (!closer && !mode && !ran.some(isDamaging) && !ran.some(s => s.do === 'shield' || s.do === 'heal')){ closer = true; pending.push({do: 'explosion', t: t + 0.1, at: 'target', radius: 4}); return true; }
       // detailed drawings always get a long, multi-phase spell: if the script came up short, extra phases are forged on
       const minN = Math.min(lim.steps, cx >= 0.7 ? 10 : cx >= 0.45 ? 7 : cx >= 0.22 ? 5 : 0);
-      if (!extended && consumed < minN){ extended = true; let tt = t + 0.15;
+      if (!extended && !mode && consumed < minN){ extended = true; let tt = t + 0.15;
         for (const x of genSpell(null).steps.concat(genSpell(null).steps).filter(x => DAMAGING.has(x.do) || x.do === 'form').slice(0, minN - consumed)){ x.element = spec.element; const sx = sanitizeStep(x, {shields: 1, proj: 0}); if (sx){ sx.t = tt; tt += 0.4; pending.push(limitStep(enhance(sx), lvl)); } }
         if (pending.length){ if (run.mine && cx >= 0.45) banners.push({str: cx >= 0.7 ? 'PHASE II' : 'COMBO', color: rankOf(cx).color, life: 1.2, max: 1.2}); return true; } }
       // legendary drawings get an echo: the biggest hit lands a second time, larger
@@ -1944,20 +1950,38 @@ const ACT = {
       return t < dur + 1; }, dispose(){ disposeDeep(g); releaseLight(L); }});
   },
   shield(run, s){
-    const st = run.styleOf(s), mine = run.mine;
-    if (mine){ me.shieldT = s.dur; me.hp = Math.min(me.maxHp, me.hp + me.maxHp*0.2); presenceDirty = true; banner('Shielded and healed!', st.hex, 1.4); }
-    const bubble = new THREE.Mesh(new THREE.IcosahedronGeometry(2, 2), new THREE.MeshBasicMaterial({color: st.c1, transparent: true, opacity: 0.12, blending: THREE.AdditiveBlending, depthWrite: false}));
-    const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(2.02, 1), new THREE.MeshBasicMaterial({color: st.c0, wireframe: true, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false}));
-    const orb = []; for (let i = 0; i < 3; i++){ const c = cloneSketch(run.tpl()); c.userData.setColor && c.userData.setColor(st.hex); scene.add(c); orb.push(c); }
-    scene.add(bubble, wire); let t = 0, tick = 0;
-    addFx({update(dt){ t += dt; const w = run.mine ? myWiz : (peers.get(run.msg.from) || {}).wiz; if (!w) return false; const c = w.position.clone().add(V3(0, 1.2, 0));
-      bubble.position.copy(c); wire.position.copy(c); wire.rotation.y += dt*0.6; const pop = easeOut(Math.min(1, t*3)); bubble.scale.setScalar(pop); wire.scale.setScalar(pop);
-      bubble.material.opacity = 0.12 + Math.sin(t*6)*0.03;
-      orb.forEach((m, i) => { const a = t*2.5 + i*Math.PI*2/3; m.position.set(c.x + Math.cos(a)*2.1, c.y + Math.sin(t*3 + i)*0.4, c.z + Math.sin(a)*2.1); m.scale.setScalar(0.7); m.lookAt(c.x, m.position.y, c.z); });
-      if (mine){ tick -= dt; if (tick <= 0){ tick = 0.3; for (const m of monsters) if (!m.dead && Math.hypot(m.x - me.x, m.z - me.z) < 2.8){ hurtMonster(m, s.dmg*0.3 + 8, st.hex, true); knock(m, me, 12); } } }
-      if (Math.random() < 0.5) glow.spawn(c.clone().add(rv(2)), V3(0, 1, 0), {c0: WHITE, c1: st.c1, s0: 0.15, s1: 0.03, life: 0.6});
-      if (t > s.dur - 0.5){ const o = Math.max(0, (s.dur - t)/0.5); bubble.material.opacity *= o; wire.material.opacity = 0.35*o; orb.forEach(m => m.userData.setOpacity && m.userData.setOpacity(o)); }
-      return t < s.dur; }, dispose(){ disposeDeep(bubble); disposeDeep(wire); orb.forEach(disposeDeep); }});
+    const st = run.styleOf(s), mine = run.mine, dur = s.dur;
+    if (mine){ me.shieldT = Math.max(me.shieldT, dur); me.hp = Math.min(me.maxHp, me.hp + me.maxHp*0.12); presenceDirty = true; banner('Protected!', st.hex, 1.4); }
+    SFX.crystal(); SFX.charge();
+    const bubble = new THREE.Mesh(new THREE.IcosahedronGeometry(2.1, 3), new THREE.MeshBasicMaterial({color: st.c1, transparent: true, opacity: 0.13, blending: THREE.AdditiveBlending, depthWrite: false}));
+    const wire = new THREE.Mesh(new THREE.IcosahedronGeometry(2.12, 1), new THREE.MeshBasicMaterial({color: st.c0, wireframe: true, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false}));
+    // the drawing itself becomes the guardian: a big solid copy standing in front of the caster
+    const guard = run.takeSketch(); if (guard.parent) guard.parent.remove(guard); guard.userData.setColor && guard.userData.setColor(st.hex); scene.add(guard);
+    const halo = glowSprite(st.c1, 4.5, 0.45); guard.add(halo);
+    const ring = sigilMesh(st, 1.4); scene.add(bubble, wire, ring);
+    let t = 0;
+    addFx({update(dt){ t += dt; const P = run.mine ? null : peers.get(run.msg.from), w = run.mine ? myWiz : (P ? P.wiz : null); if (!w) return false;
+      const c = w.position.clone().add(V3(0, 1.2, 0)), yaw = run.mine ? camYaw : (P.ry || 0), fwd = V3(-Math.sin(yaw), 0, -Math.cos(yaw));
+      const pop = easeOut(Math.min(1, t*3)), fade = t > dur - 0.5 ? Math.max(0, (dur - t)/0.5) : 1;
+      bubble.position.copy(c); wire.position.copy(c); wire.rotation.y += dt*0.6; bubble.scale.setScalar(pop); wire.scale.setScalar(pop);
+      bubble.material.opacity = (0.12 + Math.sin(t*6)*0.03)*fade; wire.material.opacity = 0.35*fade;
+      guard.position.copy(c).addScaledVector(fwd, 1.7).add(V3(0, Math.sin(t*2.5)*0.08, 0)); guard.lookAt(guard.position.clone().add(fwd)); guard.scale.setScalar(2.2*pop);
+      guard.userData.setOpacity && guard.userData.setOpacity(fade); halo.material.opacity = 0.45*fade;
+      ring.position.set(c.x, 0.07, c.z); ring.rotation.z += dt; ring.material.opacity = 0.8*pop*fade;
+      if (Math.random() < 0.5) glow.spawn(c.clone().add(rv(2.1)), V3(0, 0.8, 0), {c0: WHITE, c1: st.c1, s0: 0.15, s1: 0.03, life: 0.6});
+      if (mine && !s.guard){ this.tick = (this.tick || 0) - dt; if (this.tick <= 0){ this.tick = 0.3; for (const m of monsters) if (!m.dead && Math.hypot(m.x - me.x, m.z - me.z) < 2.8){ knock(m, me, 14); } } }
+      if (mine) for (const m of monsters) if (!m.dead && Math.hypot(m.x - me.x, m.z - me.z) < 2.4) knock(m, me, 8*dt*60);
+      return t < dur; }, dispose(){ disposeDeep(bubble); disposeDeep(wire); disposeDeep(ring); disposeDeep(guard); }});
+  },
+  heal(run, s){
+    const st = makeStyle('nature', ['#7dff9a', '#ffe08a']), mine = run.mine;
+    if (mine){ const amt = me.maxHp*s.amount; me.hp = Math.min(me.maxHp, me.hp + amt); presenceDirty = true; texts.push({p: V3(me.x, 3 + me.lift, me.z), str: '+' + Math.round(amt) + ' HP', color: '#9dffb0', life: 1.6, max: 1.6, size: 24, pop: 1}); }
+    SFX.level();
+    let t = 0; const ring = sigilMesh(st, 1.8); scene.add(ring);
+    addFx({update(dt){ t += dt; const P = run.mine ? null : peers.get(run.msg.from), w = run.mine ? myWiz : (P ? P.wiz : null); if (!w) return false; const c = w.position;
+      ring.position.set(c.x, 0.08, c.z); ring.rotation.z += dt*2; ring.material.opacity = 0.9*Math.min(1, t*4)*Math.max(0, 1 - Math.max(0, t - 1.2)/0.5);
+      for (let i = 0; i < 4; i++){ const a = Math.random()*6.283, r = rand(0.3, 1.4); glow.spawn(V3(c.x + Math.cos(a)*r, rand(0, 0.5), c.z + Math.sin(a)*r), V3(0, rand(2, 4), 0), {c0: WHITE, c1: st.c1, c2: st.c2, s0: 0.22, s1: 0.05, life: 0.9}); }
+      return t < 1.7; }, dispose(){ disposeDeep(ring); }});
   },
   camera(run, s){
     if (!run.mine || curStroke) return;
