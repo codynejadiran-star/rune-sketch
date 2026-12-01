@@ -111,7 +111,7 @@ input[type=range]{width:200px;accent-color:#ffd95a;min-height:30px}
   <div id="players"><div class="h">WIZARDS IN ARENA</div><div id="plist"></div></div>
 </div>
 <div id="feed"></div>
-<div id="pad"><span></span><button data-k="w" aria-label="Move forward">▲</button><span></span><button data-k="a" aria-label="Move left">◀</button><button data-k="s" aria-label="Move back">▼</button><button data-k="d" aria-label="Move right">▶</button></div>
+<div id="pad"><button data-k="q" aria-label="Turn camera left">⟲</button><button data-k="w" aria-label="Move forward">▲</button><button data-k="e" aria-label="Turn camera right">⟳</button><button data-k="a" aria-label="Move left">◀</button><button data-k="s" aria-label="Move back">▼</button><button data-k="d" aria-label="Move right">▶</button></div>
 <div id="drawBar" hidden><button id="castBtn">Cast now ✦</button><button id="undoBtn">Undo stroke</button><button id="clearBtn">Clear</button></div>
 <div id="ko" hidden><div id="koText"></div></div>
 
@@ -131,7 +131,7 @@ input[type=range]{width:200px;accent-color:#ffd95a;min-height:30px}
     <div class="how">
       <div><b>Draw to cast</b>Drag on the screen, lift and pause. The AI reads your drawing and writes a unique attack animation for it.</div>
       <div><b>Aim</b>Spells land exactly where you draw. Draw over a wizard (or a monster in Training) to lock onto them.</div>
-      <div><b>Move</b>WASD or arrow keys (on-screen pad on phones).</div>
+      <div><b>Move and look</b>WASD to walk. Look around with Q / E or by dragging with the right mouse button; scroll to zoom. Phones: on-screen pad.</div>
       <div><b>Evolve</b>Every 5 levels your wizard transforms: Apprentice, Adept, Archmage, Sorcerer Lord, Archon, Ascended.</div>
       <div class="amen"><b>✝ Brother Amen's Blessing</b>The greatest spell. Reach level 7, fill your mana and draw a cross (down, then across). You rise into opening heavens, trace the holy cross, and Brother Amen descends to press it into the earth. Amen.</div>
     </div>
@@ -154,6 +154,8 @@ input[type=range]{width:200px;accent-color:#ffd95a;min-height:30px}
           <div class="row"><button id="aSetLv">Set level</button><button id="aHeal">Full heal + mana</button></div>
           <label class="chk"><input type="checkbox" id="aGod"> God mode: no damage, endless mana</label>
           <button class="gold" id="aBless">Cast Brother Amen's Blessing</button>
+          <button class="gold" id="aRyan">Cast Ryan Chen Smash</button>
+          <button id="aForget">Forget saved spells</button>
         </section>
         <section><h3>Monsters (Training only)</h3>
           <div class="row wrap" id="aSpawn"></div>
@@ -858,7 +860,7 @@ function pushPresence(force){
   if (!arena) return; const now = performance.now();
   if (!force && (!presenceDirty || now - lastPresence < 120)) return;
   lastPresence = now; presenceDirty = false;
-  try { arena.presence({pid: me.pid, name: me.name, x: +me.x.toFixed(2), z: +me.z.toFixed(2), hp: Math.round(me.hp), maxHp: me.maxHp, lvl: me.level, robe: me.robe, ko: me.ko, practice: me.practice, cast: me.lastCast || null}); } catch(e){}
+  try { arena.presence({pid: me.pid, name: me.name, x: +me.x.toFixed(2), z: +me.z.toFixed(2), ry: +camYaw.toFixed(2), hp: Math.round(me.hp), maxHp: me.maxHp, lvl: me.level, robe: me.robe, ko: me.ko, practice: me.practice, cast: me.lastCast || null}); } catch(e){}
 }
 function handlePeers(list){
   const arr = Array.isArray(list) ? list : (list && typeof list === 'object' ? Object.values(list) : []); const alive = new Set();
@@ -870,7 +872,7 @@ function handlePeers(list){
     let P = peers.get(pid);
     if (!P){ P = {pid, rx: num(st.x), rz: num(st.z), lift: 0, wiz: makeWizard(robe, tierOf(lvl)), robe}; peers.set(pid, P); if (st.cast && st.cast.id) seenCasts.add(String(st.cast.id)); feed(`${cleanName(st.name)} entered the arena`); }
     if (tierOf(lvl) !== P.wiz.userData.tier){ const pos = P.wiz.position.clone(); disposeDeep(P.wiz); P.wiz = makeWizard(robe, tierOf(lvl)); P.wiz.position.copy(pos); burst3(V3(P.rx, 1.5, P.rz), makeStyle('holy'), 1); }
-    P.name = cleanName(st.name); P.x = clamp(num(st.x), -62, 62); P.z = clamp(num(st.z), -62, 62);
+    P.ry = num(st.ry); P.name = cleanName(st.name); P.x = clamp(num(st.x), -62, 62); P.z = clamp(num(st.z), -62, 62);
     P.hp = num(st.hp); P.maxHp = Math.max(1, num(st.maxHp) || 100); P.lvl = lvl; P.ko = !!st.ko; P.practice = !!st.practice;
     if (st.cast && st.cast.id && !seenCasts.has(String(st.cast.id))) handleRemoteCast(st.cast);
   }
@@ -881,6 +883,7 @@ function handleRemoteCast(raw){
   const m = sanitizeCast(raw); if (!m || seenCasts.has(m.id) || m.from === me.pid) return; seenCasts.add(m.id);
   if (seenCasts.size > 400){ const it = seenCasts.values(); for (let i = 0; i < 200; i++) seenCasts.delete(it.next().value); }
   if (!started) return;
+  if (m.type === 'ryan'){ if (m.lvl >= RYAN_LV) runRyan(m); return; }
   if (m.type === 'bless'){ runBlessing(m); feed(`✝ ${m.fromName} called Brother Amen's Blessing!`); return; }
   if (m.targetPid === me.pid) feed(`${m.fromName} cast ${m.spec.spell} at you!`);
   runSpell(m, null, null, null);
@@ -960,9 +963,9 @@ function sanitizeCast(m){
   if (!m || typeof m !== 'object' || typeof m.id !== 'string') return null;
   const strokes = Array.isArray(m.strokes) ? m.strokes.slice(0, 40).map(st => Array.isArray(st) ? st.slice(0, 80).filter(p => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1])).map(p => [clamp(+p[0], -1, 1), clamp(+p[1], -1, 1)]) : []).filter(s => s.length >= 2) : [];
   const v = o => o && typeof o === 'object' ? {x: clamp(num(o.x), -66, 66), y: clamp(num(o.y), -5, 30), z: clamp(num(o.z), -66, 66)} : {x:0, y:0, z:0};
-  const spec = m.type === 'bless' ? null : sanitizeSpec(m.spec);
-  if (m.type !== 'bless' && !spec) return null;
-  return { id: m.id.slice(0, 20), type: m.type === 'bless' ? 'bless' : 'spell', from: String(m.from || '').slice(0, 20), fromName: cleanName(m.fromName), spec,
+  const special = m.type === 'bless' || m.type === 'ryan', spec = special ? null : sanitizeSpec(m.spec);
+  if (!special && !spec) return null;
+  return { id: m.id.slice(0, 20), type: m.type === 'bless' ? 'bless' : m.type === 'ryan' ? 'ryan' : 'spell', from: String(m.from || '').slice(0, 20), fromName: cleanName(m.fromName), spec,
     budget: clamp(num(m.budget), 0, 3000), cx: clamp(num(m.cx), 0, 1), arc: !!m.arc, lvl: clamp(Math.round(num(m.lvl)) || 1, 1, MAXLV), origin: v(m.origin), target: v(m.target),
     targetPid: typeof m.targetPid === 'string' ? m.targetPid.slice(0, 20) : null, practice: !!m.practice, strokes };
 }
@@ -1298,7 +1301,10 @@ let strokes = [], curStroke = null, pendingTimer = null, fadeStrokes = [], readi
 const WAIT_MS = 2800, WAIT_LINE_MS = 3200, MAX_STROKES = 40;
 let blessingMine = false;
 function canDraw(){ return started && !menuOpen && !me.ko && !blessingMine && !reading; }
+ov.addEventListener('contextmenu', e => e.preventDefault());
+ov.addEventListener('wheel', e => { if (!started || menuOpen) return; camDist = clamp(camDist + e.deltaY*0.008, 4.5, 16); e.preventDefault(); }, {passive: false});
 ov.addEventListener('pointerdown', e => {
+  if (e.button === 2){ if (started && !menuOpen){ camDrag = {x: e.clientX, y: e.clientY}; try { ov.setPointerCapture(e.pointerId); } catch(_){} } return; }
   initAudio(); if (!canDraw()) return;
   try { ov.setPointerCapture(e.pointerId); } catch(_){}
   if (strokes.length >= MAX_STROKES){ setAI('Maximum detail reached', 'Casting…'); castNow(); return; }
@@ -1306,6 +1312,7 @@ ov.addEventListener('pointerdown', e => {
   curStroke = [{x: e.clientX, y: e.clientY}]; curStroke.sm = {x: e.clientX, y: e.clientY}; strokes.push(curStroke); setAI('Drawing…', 'Cast: Enter / Space / Cast now, or wait · Undo: Backspace · Clear: Esc');
 });
 ov.addEventListener('pointermove', e => {
+  if (camDrag){ camYaw -= (e.clientX - camDrag.x)*0.006; camPitch = clamp(camPitch + (e.clientY - camDrag.y)*0.012, -2, 5); camDrag.x = e.clientX; camDrag.y = e.clientY; presenceDirty = true; return; }
   if (!curStroke) return; const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
   const sm = curStroke.sm;
   for (const ev of evs){ sm.x += (ev.clientX - sm.x)*0.5; sm.y += (ev.clientY - sm.y)*0.5; const l = curStroke[curStroke.length-1]; if (Math.hypot(sm.x-l.x, sm.y-l.y) > 2.5) curStroke.push({x: sm.x, y: sm.y}); }
@@ -1316,9 +1323,9 @@ function schedule(){ clearTimeout(pendingTimer); pendingTimer = null; if (!strok
   pendingWait = strokes.length === 1 && isLine(strokes[0]) ? WAIT_LINE_MS : WAIT_MS; pendingStart = performance.now(); pendingTimer = setTimeout(finishDrawing, pendingWait); }
 function undoStroke(){ if (curStroke || !strokes.length) return; strokes.pop(); SFX.fizzle(); schedule(); }
 function clearStrokes(){ if (curStroke) return; clearTimeout(pendingTimer); pendingTimer = null; if (strokes.length) fadeStrokes.push({strokes, color: '#ff8aa0', life: 0.4, max: 0.4}); strokes = []; setAI('Cleared', 'Draw anything to cast it'); }
-ov.addEventListener('pointerup', endStroke); ov.addEventListener('pointercancel', endStroke);
+ov.addEventListener('pointerup', e => { if (camDrag){ camDrag = null; return; } endStroke(e); }); ov.addEventListener('pointercancel', endStroke);
 function isLine(st){ if (st.length < 2) return false; const a = st[0], b = st[st.length-1], L = Math.hypot(b.x-a.x, b.y-a.y); let p = 0; for (let i = 1; i < st.length; i++) p += Math.hypot(st[i].x-st[i-1].x, st[i].y-st[i-1].y); return L > 40 && p < L*1.15; }
-const KEYMAP = {KeyW:'w', ArrowUp:'w', KeyS:'s', ArrowDown:'s', KeyA:'a', ArrowLeft:'a', KeyD:'d', ArrowRight:'d'};
+const KEYMAP = {KeyW:'w', ArrowUp:'w', KeyS:'s', ArrowDown:'s', KeyA:'a', ArrowLeft:'a', KeyD:'d', ArrowRight:'d', KeyQ:'q', KeyE:'e'};
 addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return;
   if (e.code === 'Backspace' || (e.code === 'KeyZ' && (e.ctrlKey || e.metaKey))){ undoStroke(); e.preventDefault(); return; }
   if (e.code === 'Escape' && $('start').hidden){ clearStrokes(); return; }
@@ -1377,7 +1384,8 @@ async function askAI(norm, ctrl, onPartial, cx){
   try {
     const opts = {modelTier: (cx || 0) >= 0.7 ? 'default' : 'quick', signal: ctrl.signal, cache: false, onText: ({text}) => { try { onPartial(text || ''); } catch(e){ console.error(e); } }};
     const rk = rankOf(cx || 0);
-    let prompt = AI_PROMPT + `\nDrawing detail: ${rk.name} (${(cx || 0).toFixed(2)}). Write ${rk.steps}.`;
+    const lim = levelLimits(me.level), locked = Object.entries(LOCKS).filter(([k, v]) => me.level < v).map(([k]) => k.replace('form:', 'form motion '));
+    let prompt = AI_PROMPT + `\nDrawing detail: ${rk.name} (${(cx || 0).toFixed(2)}). Write ${rk.steps}.\nThe caster is level ${me.level}: use at most ${lim.steps} steps and sizes up to ${lim.size.toFixed(1)}${locked.length ? '; these are NOT unlocked yet, do not use them: ' + locked.join(', ') : ''}.`;
     if (aiImages){ const b = await drawingBlob(norm); if (b) opts.images = [b]; }
     if (!opts.images) prompt += '\nThe sketch as strokes of [x,y] points (y up, -0.5..0.5): ' + JSON.stringify(norm.map(st => st.filter((_, i) => i % 2 === 0)));
     const r = await aiSample(prompt, opts);
@@ -1420,6 +1428,23 @@ function complexity(strokes){
   const lenS = clamp((L/S - 2.5)/16, 0, 1), strS = clamp((strokes.length - 1)/9, 0, 1), turnS = clamp(turns/45, 0, 1);
   return clamp(0.45*lenS + 0.25*strS + 0.3*turnS, 0, 1);
 }
+// what each level is allowed to cast: power, detail, number of steps, sizes, and which big moves are unlocked
+const LOCKS = {beam: 2, lightning: 3, rain: 3, pillar: 4, shockwave: 5, 'form:swarm': 5, 'form:slam': 5, vortex: 6, 'form:breathe': 6, 'form:stomp': 8, 'form:smash': 10};
+function levelLimits(l){ return {power: clamp(2 + Math.ceil(l*0.4), 3, 10), cx: l < 3 ? 0.21 : l < 8 ? 0.44 : l < 15 ? 0.69 : 1, steps: clamp(3 + Math.floor(l/3), 3, 12), size: 2.5 + l*0.26}; }
+function limitStep(s, l){
+  const need = LOCKS[s.do === 'form' ? 'form:' + s.motion : s.do];
+  if (need && l < need){
+    if (s.do === 'form') s.motion = 'fly';
+    else if (s.do === 'vortex' || s.do === 'pillar' || s.do === 'shockwave') Object.assign(s, {do: 'explosion', at: 'target', radius: 3});
+    else Object.assign(s, {do: 'projectile', count: 2, shape: 'orb', from: 'caster', speed: 20, arc: 0.2, spread: 0.3, size: 1, stagger: 0.1});
+  }
+  const lim = levelLimits(l);
+  if (s.size) s.size = Math.min(s.size, lim.size); if (s.radius) s.radius = Math.min(s.radius, 2.5 + l*0.35); if (s.width) s.width = Math.min(s.width, 0.6 + l*0.12); if (s.height) s.height = Math.min(s.height, 6 + l);
+  const cap = {projectile: 2 + Math.floor(l*0.6), rain: 6 + Math.floor(l*1.4), spikes: 4 + l, pillar: 1 + Math.floor(l/4), lightning: 1 + Math.floor(l/3)}[s.do];
+  if (cap && s.count) s.count = Math.max(1, Math.min(s.count, cap));
+  if (s.do === 'vortex') s.dur = Math.min(s.dur, 1.5 + l*0.08);
+  return s;
+}
 function rankOf(cx){ return cx < 0.22 ? {name: 'Simple', stars: '★', color: '#bfe6ff', steps: '3-4 steps, one clear idea'} : cx < 0.45 ? {name: 'Skilled', stars: '★★', color: '#9dffc5', steps: '5-6 steps with a build-up and a payoff'} : cx < 0.7 ? {name: 'Masterwork', stars: '★★★', color: '#ffcf5a', steps: '7-9 steps in two phases, at least two forms or combos, big sizes'} : {name: 'Legendary', stars: '★★★★', color: '#ff7ad6', steps: '10-12 steps in three phases: summoning, escalation and a grand finale, several forms, an element combo, huge sizes and counts'}; }
 function isArcStroke(strokes){
   if (strokes.length !== 1) return false; const st = strokes[0]; if (st.length < 6) return false;
@@ -1430,6 +1455,15 @@ function isArcStroke(strokes){
   let sum = 0, abs = 0, pa = null; for (let i = 1; i < pts.length; i++){ const a = Math.atan2(pts[i].y - pts[i-1].y, pts[i].x - pts[i-1].x); if (pa !== null){ let d = a - pa; while (d > Math.PI) d -= 2*Math.PI; while (d < -Math.PI) d += 2*Math.PI; sum += d; abs += Math.abs(d); } pa = a; }
   return Math.abs(sum) > 0.6 && abs < Math.abs(sum)*1.6 + 0.4;
 }
+// the first spell forged for an object is remembered, so drawing it again gives the same attack (scaled by your skill)
+const BOOK_KEY = 'runesketch_book';
+function normThing(t){ return String(t || '').toLowerCase().replace(/[^a-z ]/g, '').replace(/^(a|an|the|some)\s+/, '').replace(/\s+/g, ' ').trim().replace(/([^s])s$/, '$1'); }
+const BOOK_SKIP = new Set(['', 'something', 'sketch', 'scribble', 'your sketch', 'curved line', 'cross', 'line', 'shape', 'drawing']);
+function bookGet(thing){ const k = normThing(thing); if (BOOK_SKIP.has(k)) return null; try { const b = JSON.parse(localStorage.getItem(BOOK_KEY) || '{}'); return b[k] || null; } catch(e){ return null; } }
+function bookPut(thing, spec){ const k = normThing(thing); if (BOOK_SKIP.has(k) || !spec || !spec.steps || !spec.steps.length) return;
+  try { const b = JSON.parse(localStorage.getItem(BOOK_KEY) || '{}'); if (b[k]) return; const keys = Object.keys(b); if (keys.length > 150) delete b[keys[0]];
+    b[k] = {spell: spec.spell, element: spec.element, colors: spec.colors, power: spec.power, flavor: spec.flavor, idea: spec.idea, steps: spec.steps.map(x => { const c = Object.assign({}, x); delete c.dmg; return c; })}; localStorage.setItem(BOOK_KEY, JSON.stringify(b)); } catch(e){} }
+const FIST_RE = /\b(fist|punch|knuckle|gauntlet|boxing glove)/;
 function localGuess(strokesScreen){
   const res = REC.recognize(strokesScreen); if (!res) return null;
   let id = res[0].name; const conf = clamp(1 - (res[0].d - 0.4)/2.6, 0, 1);
@@ -1448,7 +1482,7 @@ async function finishDrawing(){
   if (local && local.id === 'cross' && all.length >= 2 && local.conf > 0.42){ tryBlessing(T); return; }
   const norm = normalizeStrokes(all); if (!norm.length) return;
   reading = true;
-  const t0 = performance.now(), cx = complexity(all), rank = rankOf(cx);
+  const t0 = performance.now(), cx = Math.min(complexity(all), levelLimits(me.level).cx), rank = rankOf(cx);
   // the drawing materialises in 3D and crackles with energy while the AI forges the spell
   const preview = sketchMesh(norm, '#ffffff'); scene.add(preview);
   let fst = makeStyle('arcane', ['#bfe6ff', '#5a3ad6']);
@@ -1462,7 +1496,8 @@ async function finishDrawing(){
   let launched = null; const live = {head: null, steps: [], done: false};
   const launch = (spec, extra = {}) => {
     if (launched) return;
-    spec.power = clamp(Math.round(spec.power*0.45 + (1 + cx*9)*0.55), 1, 10);
+    spec.power = clamp(Math.round(spec.power*0.45 + (1 + cx*9)*0.55), 1, levelLimits(me.level).power);
+    if (live.rookie) spec.spell = 'Rookie Punch';
     const cost = Math.round(18 + spec.power*3);
     if (me.ko || me.mana < cost){ launched = 'fail'; hover.alive = false; reading = false;
       if (!me.ko){ setAI(`${spec.spell}: not enough mana`, `I see ${spec.thing}. It needs ${cost} mana`, '#ff9aa8'); SFX.fizzle(); fizzle(preview); } else disposeDeep(preview); return; }
@@ -1489,19 +1524,29 @@ async function finishDrawing(){
       parseStream(txt, live);
       if (live.head && !live.shown){ live.shown = true; fst = makeStyle(live.head.element, live.head.colors); preview.userData.setColor(fst.hex);
         if (live.head.thing.toLowerCase() === 'cross' && all.length >= 2){ live.cross = true; try { ctrl.abort(); } catch(e){} return; }
+        if (FIST_RE.test(live.head.thing.toLowerCase())){
+          if (me.level >= RYAN_LV){ live.ryan = true; try { ctrl.abort(); } catch(e){} return; }
+          live.rookie = true; banners.push({str: `Ryan Chen Smash unlocks at level ${RYAN_LV}`, color: '#ffb347', life: 2.2, max: 2.2});
+        }
+        const cached = !live.rookie && bookGet(live.head.thing);
+        if (cached){ live.cached = true; try { ctrl.abort(); } catch(e){} live.done = true; launch(sanitizeSpec(Object.assign({}, cached, {thing: live.head.thing, colors: cached.colors || []}))); return; }
         setAI(live.head.spell, live.head.idea ? `I see ${live.head.thing}: ${live.head.idea}` : `I see ${live.head.thing}… the attack is forming`, fst.hex); }
       // the attack starts the instant its first step arrives; the rest stream in while it plays
-      if (live.head && live.steps.length && !launched && !live.cross) launch(Object.assign({}, live.head, {steps: live.steps}));
+      if (live.head && live.steps.length && !launched && !live.cross && !live.ryan && !live.cached) launch(Object.assign({}, live.head, {steps: live.steps}));
     };
     const txt = await askAI(norm, ctrl, onText, cx);
     if (txt) onText(txt);
     live.done = true;
     if (live.cross){ hover.alive = false; disposeDeep(preview); reading = false; tryBlessing(T); return; }
+    if (live.ryan){ hover.alive = false; disposeDeep(preview); reading = false; tryRyan(T); return; }
     if (launched === 'fail') return;
-    if (launched){ sendCast(Object.assign({}, launched, {spec: Object.assign({}, launched.spec, {steps: live.steps.slice()})})); return; }
+    if (live.cached){ if (launched) sendCast(launched); return; }
+    if (launched){ const full = Object.assign({}, launched.spec, {steps: live.steps.slice()}); if (!live.rookie) bookPut(live.head.thing, full); sendCast(Object.assign({}, launched, {spec: full})); return; }
   }
   live.done = true;
-  const gen = sanitizeSpec(genSpell(local && local.conf > 0.4 ? local.id : null));
+  const shapeKey = local && local.conf > 0.4 ? 'shape ' + local.id : null, saved = !live.head && shapeKey ? bookGet(shapeKey) : null;
+  const gen = sanitizeSpec(saved ? Object.assign({thing: 'your sketch'}, saved) : genSpell(local && local.conf > 0.4 ? local.id : null));
+  if (!saved && shapeKey && !live.head) bookPut(shapeKey, gen);
   if (live.head) Object.assign(gen, live.head);
   launch(gen);
   if (launched && launched !== 'fail') sendCast(launched);
@@ -1512,6 +1557,7 @@ function fizzle(mesh){ addFx({t: 0, update(dt){ this.t += dt; mesh.scale.multipl
 // SPELL RUNNER — performs the script
 // ============================================================================================
 const cam = {shotFn: null, shotT: 0, shotDur: 0, snap: false};
+let camYaw = 0, camPitch = 0, camDist = 7.8, camDrag = null;
 function runSpell(msg, preview, live, hover){
   const spec = msg.spec, mine = msg.from === me.pid, baseSt = makeStyle(spec.element, spec.colors);
   const P = mine ? null : peers.get(msg.from);
@@ -1533,7 +1579,8 @@ function runSpell(msg, preview, live, hover){
   };
   if (preview) preview.userData.setColor(baseSt.hex);
   const w = wiz(); if (w){ setOrb(w, baseSt.hex); w.userData.castT = 1; }
-  const src = spec.steps, pending = [], ran = []; let consumed = 0, t = 0, closer = false, punched = false, echoed = false, extended = false;
+  const src = spec.steps, pending = [], ran = []; let consumed = 0, t = 0, closer = false, punched = false, echoed = false, extended = false, aiTaken = 0;
+  const lvl = msg.lvl || 1, lim = levelLimits(lvl);
   const cx = msg.cx || 0, k = 0.85 + cx*0.55;
   const enhance = s => { if (s.size) s.size = Math.min(s.size*k, 9); if (s.radius) s.radius = Math.min(s.radius*k, 11); if (s.width) s.width = Math.min(s.width*k, 3.5); if (s.height) s.height = Math.min(s.height*k, 34);
     if (s.do === 'rain' || s.do === 'spikes') s.count = Math.min(Math.round(s.count*(0.8 + cx*0.6)), 48); if (s.do === 'lightning' || s.do === 'pillar') s.count = Math.min(Math.round(s.count*(0.9 + cx*0.4)), 12);
@@ -1542,7 +1589,7 @@ function runSpell(msg, preview, live, hover){
   if (cx >= 0.7) pending.push({do: 'charge', t: 0, dur: 0.35});
   addFx({real: false, update(dt){
     t += dt;
-    while (consumed < src.length) pending.push(enhance(Object.assign({}, src[consumed++])));
+    while (consumed < src.length){ const raw = src[consumed++]; if (aiTaken >= lim.steps) continue; aiTaken++; pending.push(limitStep(enhance(Object.assign({}, raw)), lvl)); }
     for (let i = 0; i < pending.length; i++){ const s = pending[i]; if (s.t <= t){ pending.splice(i--, 1); s.dmg = isDamaging(s) ? run.allot() : run.budget*0.15; ran.push(s);
       if (!punched && cx >= 0.45 && isDamaging(s)){ punched = true; pending.push({do: 'camera', t: t + 0.5, move: 'punch', amount: 0.5 + cx*0.5, dur: 0.5}, {do: 'flash', t: t + 0.5}); }
       try { ACT[s.do](run, s); } catch(e){ console.error('step', s.do, e); } } }
@@ -1552,9 +1599,9 @@ function runSpell(msg, preview, live, hover){
     if (finished){
       if (!closer && !ran.some(isDamaging) && !ran.some(s => s.do === 'shield')){ closer = true; pending.push({do: 'explosion', t: t + 0.1, at: 'target', radius: 4}); return true; }
       // detailed drawings always get a long, multi-phase spell: if the script came up short, extra phases are forged on
-      const minN = cx >= 0.7 ? 10 : cx >= 0.45 ? 7 : cx >= 0.22 ? 5 : 0;
+      const minN = Math.min(lim.steps, cx >= 0.7 ? 10 : cx >= 0.45 ? 7 : cx >= 0.22 ? 5 : 0);
       if (!extended && consumed < minN){ extended = true; let tt = t + 0.15;
-        for (const x of genSpell(null).steps.concat(genSpell(null).steps).filter(x => DAMAGING.has(x.do) || x.do === 'form').slice(0, minN - consumed)){ x.element = spec.element; const sx = sanitizeStep(x, {shields: 1, proj: 0}); if (sx){ sx.t = tt; tt += 0.4; pending.push(enhance(sx)); } }
+        for (const x of genSpell(null).steps.concat(genSpell(null).steps).filter(x => DAMAGING.has(x.do) || x.do === 'form').slice(0, minN - consumed)){ x.element = spec.element; const sx = sanitizeStep(x, {shields: 1, proj: 0}); if (sx){ sx.t = tt; tt += 0.4; pending.push(limitStep(enhance(sx), lvl)); } }
         if (pending.length){ if (run.mine && cx >= 0.45) banners.push({str: cx >= 0.7 ? 'PHASE II' : 'COMBO', color: rankOf(cx).color, life: 1.2, max: 1.2}); return true; } }
       // legendary drawings get an echo: the biggest hit lands a second time, larger
       if (!echoed && cx >= 0.7){ echoed = true; const last = ran.filter(isDamaging).pop(); if (last){ const e = Object.assign({}, last, {t: t + 0.35}); if (e.size) e.size = Math.min(e.size*1.25, 9); if (e.radius) e.radius = Math.min(e.radius*1.25, 11);
@@ -1606,7 +1653,7 @@ function explode(pos, r, st, dmg, run, o = {}){
     ring.scale.setScalar(1 + easeOut(Math.min(1, k*2.2))*r*1.4); ring.material.opacity = Math.max(0, 1 - k*2.2);
     scorch.material.opacity = 0.9*Math.max(0, 1 - Math.max(0, k - 2)/2);
     return k < 4; }, dispose(){ disposeDeep(flare); disposeDeep(fb); disposeDeep(ring); disposeDeep(scorch); }});
-  applyArea(pos, r, dmg, run, o);
+  if (dmg > 0) applyArea(pos, r, dmg, run, o);
 }
 const debrisList = [];
 function debris(pos, st, n){
@@ -1863,21 +1910,38 @@ const ACT = {
     }
   },
   vortex(run, s){
-    const st = run.styleOf(s), tg = run.targetGround(), R = s.radius, ticks = Math.round(s.dur/0.3), dmg = s.dmg*0.6/Math.max(1, ticks);
+    const st = run.styleOf(s), tg = run.targetGround(), R = s.radius, dur = s.dur, ticks = Math.max(1, Math.round(dur/0.3)), dmg = s.dmg*0.6/ticks, coreY = Math.max(1.6, R*0.9);
     const g = new THREE.Group(); g.position.copy(tg); scene.add(g);
-    const fg = new THREE.CylinderGeometry(R*0.9, R*0.15, R*1.6, 28, 1, true); fg.translate(0, R*0.8, 0);
-    const funnel = new THREE.Mesh(fg, new THREE.MeshBasicMaterial({map: TEX.streak, color: st.c1, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide}));
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(R, 48), new THREE.MeshBasicMaterial({color: st.c2, transparent: true, opacity: 0.6})); disc.rotation.x = -Math.PI/2; disc.position.y = 0.06;
-    const sig = sigilMesh(st, R*0.6); sig.position.y = 0.08; g.add(funnel, disc, sig);
-    let t = 0, tick = 0; SFX.beam();
-    addFx({update(dt){ t += dt; const k = Math.min(1, t*3); g.scale.setScalar(k); funnel.rotation.y += dt*6; funnel.material.map.offset.x += dt*2; sig.rotation.z -= dt*3; sig.material.opacity = 0.9;
-      for (const m of monsters){ if (m.dead) continue; const dx = tg.x - m.x, dz = tg.z - m.z, d = Math.hypot(dx, dz); if (d < R*2 && d > 0.3){ m.x += dx/d*5*dt; m.z += dz/d*5*dt; } }
-      tick -= dt; if (tick <= 0){ tick = 0.3; applyArea(V3(tg.x, 1, tg.z), R, dmg, run); }
-      for (let i = 0; i < 5; i++){ const a = Math.random()*6.28, r = rand(0.5, R*1.4), y = rand(0, R*1.4); glow.spawn(V3(tg.x + Math.cos(a)*r, y, tg.z + Math.sin(a)*r), V3(-Math.sin(a)*8 - Math.cos(a)*3, rand(1, 3), Math.cos(a)*8 - Math.sin(a)*3), {c0: st.c0, c1: st.c1, c2: st.c2, s0: 0.3, s1: 0.05, life: 0.5}); }
-      if (Math.random() < 0.3) smoke.spawn(V3(tg.x + rand(-R, R), 0.3, tg.z + rand(-R, R)), V3(0, 2, 0), {c0: st.smoke, s0: 1, s1: 3, life: 1.2, a: 0.4, turb: 2});
-      if (run.mine) shake = Math.max(shake, 0.06);
-      if (t >= s.dur){ const s2 = g.scale.x; g.scale.setScalar(s2*(1 - dt*12)); if (g.scale.x < 0.1){ explode(V3(tg.x, 1, tg.z), R*1.1, st, s.dmg*0.6, run, {knock: -8}); if (run.mine) post.invert = 1; return false; } }
-      return true; }, dispose(){ disposeDeep(g); }});
+    const add = (geo, c, o, extra) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial(Object.assign({color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide}, extra || {}))); g.add(m); return m; };
+    // a black hole: dark core with a burning event horizon, two tilted accretion disks and a twin funnel feeding it
+    const core = new THREE.Mesh(new THREE.SphereGeometry(R*0.2, 24, 16), new THREE.MeshBasicMaterial({color: 0x000000})); core.position.y = coreY; g.add(core);
+    const rim = add(new THREE.SphereGeometry(R*0.25, 24, 16), st.c1, 0.4); rim.position.y = coreY;
+    const disk = add(new THREE.RingGeometry(R*0.3, R*1.15, 72, 1), st.c1, 0.55, {map: TEX.streak}); disk.position.y = coreY; disk.rotation.x = -Math.PI/2 + 0.35;
+    const disk2 = add(new THREE.RingGeometry(R*0.36, R*0.85, 72, 1), st.c0, 0.4, {map: TEX.streak}); disk2.position.y = coreY; disk2.rotation.x = -Math.PI/2 - 0.25;
+    const fg = new THREE.CylinderGeometry(R*0.95, R*0.12, coreY, 36, 1, true); fg.translate(0, coreY/2, 0);
+    const funnel = add(fg, st.c1, 0.42, {map: TEX.streak}), funnel2 = add(new THREE.CylinderGeometry(R*0.68, R*0.09, coreY, 36, 1, true).translate(0, coreY/2, 0), st.c2, 0.35, {map: TEX.streak});
+    const sig = sigilMesh(st, R*0.7); sig.position.y = 0.08; g.add(sig);
+    const rocks = []; for (let i = 0; i < 10; i++){ const m = new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.12, 0.35), 0), new THREE.MeshStandardMaterial({color: 0x3a3040, roughness: 1, flatShading: true})); g.add(m); rocks.push({m, a: rand(0, 6.28), r: rand(R*0.6, R*1.3), y: rand(0.3, coreY), sp: rand(1.5, 3)}); }
+    const L = grabLight(st.c1, 3, R*4);
+    let t = 0, tick = 0, imploded = false; SFX.beam(); SFX.rumble();
+    addFx({update(dt){ t += dt;
+      const open = easeOut(Math.min(1, t/0.4)), close = t > dur ? Math.min(1, (t - dur)/0.35) : 0, k = open*(1 - easeIn(close));
+      g.scale.setScalar(Math.max(0.001, k));
+      funnel.rotation.y += dt*5; funnel2.rotation.y -= dt*7; disk.rotation.z += dt*4; disk2.rotation.z -= dt*6; sig.rotation.z -= dt*2; sig.material.opacity = 0.85*k;
+      funnel.material.map.offset.x += dt*1.5; rim.scale.setScalar(1 + Math.sin(t*20)*0.06);
+      if (L) L.l.position.set(tg.x, coreY*k, tg.z);
+      rocks.forEach(o => { o.a += dt*o.sp*(1 + t*0.5); o.r = Math.max(R*0.15, o.r - dt*R*0.25); o.y += (coreY - o.y)*dt*0.5; o.m.position.set(Math.cos(o.a)*o.r, o.y, Math.sin(o.a)*o.r); o.m.rotation.x += dt*4; o.m.rotation.y += dt*3; });
+      if (t < dur){
+        for (const m of monsters){ if (m.dead) continue; const dx = tg.x - m.x, dz = tg.z - m.z, d = Math.hypot(dx, dz); if (d < R*2 && d > 0.4){ m.x += (dx/d*6 - dz/d*3)*dt; m.z += (dz/d*6 + dx/d*3)*dt; } }
+        tick -= dt; if (tick <= 0){ tick = 0.3; applyArea(V3(tg.x, 1, tg.z), R, dmg, run); }
+        for (let i = 0; i < 6; i++){ const a = Math.random()*6.283, r = rand(R*0.4, R*1.5), y = rand(0, coreY*1.2); glow.spawn(V3(tg.x + Math.cos(a)*r, y, tg.z + Math.sin(a)*r), V3(-Math.sin(a)*9 - Math.cos(a)*r*1.2, (coreY - y)*1.2, Math.cos(a)*9 - Math.sin(a)*r*1.2), {c0: st.c0, c1: st.c1, c2: st.c2, s0: 0.3, s1: 0.04, life: 0.55}); }
+        if (Math.random() < 0.35) smoke.spawn(V3(tg.x + rand(-R, R), 0.3, tg.z + rand(-R, R)), V3(0, 2.5, 0), {c0: st.smoke, s0: 1, s1: 3.2, life: 1.2, a: 0.35, turb: 2});
+        if (st.b.arcs && Math.random() < 0.15) arc(V3(tg.x, coreY, tg.z), V3(tg.x, coreY, tg.z).add(rv(R)), st, 0.12);
+        if (run.mine) shake = Math.max(shake, 0.07);
+      }
+      // collapse: everything falls into the core, then it detonates and is gone
+      if (close >= 1 && !imploded){ imploded = true; explode(V3(tg.x, coreY*0.5 + 0.5, tg.z), R*1.1, st, s.dmg*0.4, run, {knock: -8}); if (run.mine) post.invert = 1; return false; }
+      return t < dur + 1; }, dispose(){ disposeDeep(g); releaseLight(L); }});
   },
   shield(run, s){
     const st = run.styleOf(s), mine = run.mine;
@@ -1966,6 +2030,105 @@ function tryBlessing(T){
   const msg = {id: uid(), type: 'bless', from: me.pid, fromName: me.name, budget: Math.round(320*lvlPower(me.level)), lvl: me.level, origin: {x: me.x, y: 0, z: me.z}, target: {x: c.x, y: 0, z: c.z}, targetPid: null, practice: me.practice, strokes: []};
   sendCast(msg); setAI("✝ BROTHER AMEN'S BLESSING ✝", 'The heavens answer…', '#ffd95a');
   runBlessing(msg);
+}
+// ✊ RYAN CHEN SMASH: a giant burning gauntlet fist falls from the sky (level 15+)
+const RYAN_LV = 15;
+function tryRyan(T){
+  if (me.level < RYAN_LV){ setAI('Ryan Chen Smash: sealed', `Unlocks at level ${RYAN_LV}`, '#ffb347'); SFX.fizzle(); return; }
+  const cost = 70; if (me.mana < cost){ setAI('Ryan Chen Smash', `Needs ${cost} mana`, '#ffb347'); SFX.fizzle(); return; }
+  me.mana -= cost;
+  let c = T ? targetPoint(T) : V3(me.x, 0, me.z).addScaledVector(V3(-me.x, 0, -me.z).normalize(), 12); c.y = 0;
+  const msg = {id: uid(), type: 'ryan', from: me.pid, fromName: me.name, budget: Math.round(300*lvlPower(me.level)), lvl: me.level, origin: {x: me.x, y: 0, z: me.z}, target: {x: c.x, y: 0, z: c.z}, targetPid: null, practice: me.practice, strokes: []};
+  sendCast(msg); setAI('RYAN CHEN SMASH', 'The heavens clench their fist…', '#ffb347'); runRyan(msg);
+}
+function buildFist(){
+  const g = new THREE.Group(), inner = new THREE.Group(); g.add(inner);
+  const metal = new THREE.MeshStandardMaterial({color: 0xd9a441, metalness: 0.95, roughness: 0.22, emissive: 0x6a1800, emissiveIntensity: 0.6, normalMap: NMAP.stone || null, normalScale: new THREE.Vector2(0.3, 0.3), transparent: true});
+  const dark = new THREE.MeshStandardMaterial({color: 0x2a1a14, metalness: 0.7, roughness: 0.35, emissive: 0x200800, transparent: true});
+  const hot = new THREE.MeshBasicMaterial({color: 0xffb347, transparent: true});
+  const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.scale.set(sx, sy, sz); m.castShadow = true; inner.add(m); return m; };
+  add(new THREE.SphereGeometry(1, 28, 20), metal, 0, 0, 0, 0, 0, 0, 1.25, 0.95, 1.0);
+  for (let i = 0; i < 4; i++){ const x = -0.78 + i*0.52;
+    add(new THREE.SphereGeometry(0.33, 20, 14), metal, x, 0.32, 0.78);
+    add(new THREE.CylinderGeometry(0.29, 0.27, 0.75, 16), metal, x, -0.08, 0.98);
+    add(new THREE.SphereGeometry(0.28, 16, 12), metal, x, -0.46, 0.92);
+    add(new THREE.ConeGeometry(0.12, 0.42, 6), hot, x, 0.6, 1.02, 0.9); }
+  add(new THREE.CylinderGeometry(0.27, 0.3, 1.15, 16), metal, 0.15, -0.72, 0.8, 0, 0, Math.PI/2);
+  add(new THREE.SphereGeometry(0.3, 16, 12), metal, -0.45, -0.72, 0.82);
+  for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(1.9 - i*0.3, 0.12, 0.5), dark, 0, 0.88 - i*0.02, -0.25 + i*0.42, 0.15);
+  const cuff = new THREE.CylinderGeometry(0.85, 0.95, 1.4, 24); cuff.rotateX(Math.PI/2); add(cuff, dark, 0, 0, -1.4);
+  add(new THREE.TorusGeometry(0.93, 0.07, 8, 40), hot, 0, 0, -1.0); add(new THREE.TorusGeometry(0.97, 0.05, 8, 40), hot, 0, 0, -1.8);
+  inner.add(glowSprite(0xff7a1a, 7, 0.55));
+  inner.rotation.x = Math.PI/2; // knuckles point straight down
+  g.userData = {mats: [metal, dark, hot]};
+  return g;
+}
+function runRyan(msg){
+  const mine = msg.from === me.pid, P = mine ? null : peers.get(msg.from), tier = tierOf(msg.lvl);
+  const C = V3(msg.target.x, 0, msg.target.z), O = V3(msg.origin.x, 0, msg.origin.z), toC = C.clone().sub(O); toC.y = 0; if (toC.lengthSq() < 0.01) toC.set(0, 0, 1); toC.normalize(); const side = V3(-toC.z, 0, toC.x);
+  const st = makeStyle('fire', ['#ff7a1a', '#5a1000', '#ffd08a']), size = 7 + tier*0.6, R = 14 + tier*1.5, budget = msg.budget;
+  const run = {msg, mine, baseSt: st, budget, styleOf(){ return st; }, targetGround(){ return C.clone(); }, target(){ return C.clone().add(V3(0, 1, 0)); }, casterGround(){ return O.clone(); }, casterPos(){ return O.clone().add(V3(0, 2, 0)); }, formPos(){ return C.clone(); }, targetsNear(){ return []; }};
+  const near = !mine && camera.position.distanceTo(C) < 55, objs = [];
+  const fist = buildFist(); fist.scale.setScalar(size*0.55); fist.position.set(C.x, 85, C.z); fist.rotation.y = Math.atan2(toC.x, toC.z); scene.add(fist); objs.push(fist);
+  const sig = sigilMesh(makeStyle('fire', ['#ff3a1a', '#3a0000']), 6); sig.position.set(C.x, 0.08, C.z); scene.add(sig); objs.push(sig);
+  const shadowM = new THREE.MeshBasicMaterial({color: 0x000000, transparent: true, opacity: 0, depthWrite: false}), shadow = new THREE.Mesh(new THREE.CircleGeometry(1, 40), shadowM); shadow.rotation.x = -Math.PI/2; shadow.position.set(C.x, 0.07, C.z); scene.add(shadow); objs.push(shadow);
+  const crackM = new THREE.MeshBasicMaterial({color: 0xff6a1a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide});
+  for (let i = 0; i < 16; i++){ const a = i/16*Math.PI*2 + rand(-0.12, 0.12), len = rand(R*0.4, R); const cr = new THREE.Mesh(new THREE.PlaneGeometry(len, rand(0.12, 0.35)), crackM); cr.geometry.translate(len/2, 0, 0); cr.rotation.x = -Math.PI/2; cr.rotation.z = a; cr.position.set(C.x, 0.09, C.z); scene.add(cr); objs.push(cr); }
+  const rockM = new THREE.MeshStandardMaterial({color: 0x4a3a30, roughness: 1, flatShading: true, emissive: 0x3a0a00, transparent: true});
+  const rocks = []; for (let i = 0; i < 22; i++){ const a = Math.random()*6.283, r = rand(2, 9), m = new THREE.Mesh(new THREE.DodecahedronGeometry(rand(0.2, 0.6), 0), rockM); m.position.set(C.x + Math.cos(a)*r, 0.2, C.z + Math.sin(a)*r); m.castShadow = true; scene.add(m); objs.push(m); rocks.push({m, base: m.position.clone(), h: rand(1.5, 4.5), v: null, spin: V3(rand(-4,4), rand(-4,4), rand(-4,4))}); }
+  const lavaM = new THREE.MeshBasicMaterial({color: 0xff7a1a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide}), lava = new THREE.Mesh(new THREE.RingGeometry(size*0.35, size*0.5, 64), lavaM); lava.rotation.x = -Math.PI/2; lava.position.set(C.x, 0.1, C.z); scene.add(lava); objs.push(lava);
+  const crater = new THREE.Mesh(new THREE.PlaneGeometry(R*1.2, R*1.2), new THREE.MeshBasicMaterial({map: TEX.scorch, transparent: true, opacity: 0, depthWrite: false})); crater.rotation.x = -Math.PI/2; crater.position.set(C.x, 0.06, C.z); scene.add(crater); objs.push(crater);
+  const L = grabLight(new THREE.Color(0xff7a1a), 0, 60);
+  let t = 0, hit = false, shot = -1, waves = 0; const T_HIT = 1.5;
+  SFX.heartbeat(); SFX.rumble();
+  if (mine){ post.satT = 0.5; letterboxT = 4.6; bigText = {str: 'RYAN CHEN SMASH', color: '#ffb347', t: 0, dur: 1.5, size: 0.085, slam: true}; }
+  else if (near) feed(`${msg.fromName} used Ryan Chen Smash!`);
+  addFx({real: true, update(dt){ t += dt; const w = mine ? myWiz : (P ? P.wiz : null);
+    // camera: low angle up at the sky, then tracking the fist, then a high wide shot of the crater
+    if (mine){ const s = t < 0.7 ? 0 : t < T_HIT ? 1 : t < T_HIT + 1.0 ? 2 : 3; if (s !== shot){ shot = s; cam.snap = true; }
+      if (s === 0) cam.shot = {pos: O.clone().addScaledVector(toC, -3).addScaledVector(side, 2).add(V3(0, 0.8, 0)), look: C.clone().add(V3(0, 22, 0))};
+      else if (s === 1) cam.shot = {pos: C.clone().addScaledVector(side, 20).addScaledVector(toC, -6).add(V3(0, 4 + fist.position.y*0.35, 0)), look: fist.position.clone().add(V3(0, -size*0.3, 0))};
+      else if (s === 2) cam.shot = {pos: C.clone().addScaledVector(toC, -14).add(V3(0, 26, 0)), look: C.clone()};
+      else cam.shot = null; }
+    if (w) setOrb(w, '#ff7a1a');
+    // charge: the ground glows and cracks, rocks float up
+    const ch = clamp(t/1.0, 0, 1), after = t > T_HIT ? Math.max(0, 1 - (t - T_HIT)/2.5) : 1;
+    sig.material.opacity = 0.9*ch*after; sig.rotation.z += dt*(2 + ch*4); sig.scale.setScalar(1 + ch*0.4);
+    crackM.opacity = t < T_HIT ? ch*0.5 : Math.min(1, 0.5 + (t - T_HIT)*3)*after;
+    rocks.forEach(r => { if (!r.v){ r.m.position.y = r.base.y + easeOut(ch)*r.h + Math.sin(t*3 + r.h)*0.15; r.m.rotation.x += dt*r.spin.x*0.2; r.m.rotation.y += dt*r.spin.y*0.2; }
+      else { r.v.y -= 22*dt; r.m.position.addScaledVector(r.v, dt); r.m.rotation.x += dt*r.spin.x; r.m.rotation.y += dt*r.spin.y; if (r.m.position.y < 0.2){ r.m.position.y = 0.2; r.v.multiplyScalar(0.4); r.v.y = Math.abs(r.v.y)*0.3; } } });
+    if (t < T_HIT && Math.random() < 0.8){ const a = Math.random()*6.283, r = rand(0, R*0.5); glow.spawn(V3(C.x + Math.cos(a)*r, 0.1, C.z + Math.sin(a)*r), V3(0, rand(2, 6), 0), {c0: st.c0, c1: st.c1, c2: st.c2, s0: 0.3, s1: 0.05, life: 0.8}); }
+    if (t < T_HIT && (mine || near)) shake = Math.max(shake, ch*0.25);
+    // the fist falls, burning like a meteor
+    if (t >= 0.55 && t < T_HIT){ const u = (t - 0.55)/(T_HIT - 0.55); fist.position.y = lerp(85, size*0.45, easeIn(u)); fist.rotation.z = Math.sin(t*3)*0.05;
+      const b = fist.position.clone().add(V3(0, -size*0.4, 0)); emitFire(b, st, 8, 6, 1.6 + size*0.15, {jit: size*0.3, up: 8}); if (Math.random() < 0.6) smoke.spawn(fist.position.clone().add(V3(rand(-2,2), size*0.3, rand(-2,2))), V3(0, 6, 0), {c0: st.smoke, s0: size*0.25, s1: size*0.7, life: 1.4, a: 0.45});
+      if (L){ L.l.intensity = 6*u; L.l.position.copy(b); } if (mine && fist.position.y < 45) speedLines = Math.max(speedLines, 0.8);
+      const h = clamp(fist.position.y/85, 0, 1); shadow.scale.setScalar(size*0.5*(1 + (1 - h)*1.6)); shadowM.opacity = 0.7*(1 - h*0.85); }
+    // IMPACT
+    if (t >= T_HIT && !hit){ hit = true; fist.position.y = size*0.45;
+      if (mine || near){ hitstop = 0.16; post.invert = 1; post.flash = 1; shake = 1.8; post.ab = 0.05; post.blur = 0.3; post.bloomBoost = 3; fovKick = 1; const s2 = toScreen(C); grade && grade.uniforms.uCenter.value.set(clamp(s2.x/W, 0, 1), clamp(1 - s2.y/H, 0, 1)); }
+      if (mine){ bigText = {str: 'SMASH!', color: '#ffffff', t: 0, dur: 1.8, size: 0.16, slam: true}; post.satT = 1.3; }
+      SFX.slam(); SFX.boom(true);
+      applyArea(V3(C.x, 1, C.z), R*0.6, budget*0.55, run, {knock: 26});
+      explode(V3(C.x, 0.8, C.z), 5 + tier*0.4, st, 0, run, {debris: true, big: true});
+      ACT.shockwave(run, {do: 'shockwave', radius: R, dmg: budget*0.15, _at: C.clone()});
+      rocks.forEach(r => { const d = r.m.position.clone().sub(C); d.y = 0; d.normalize(); r.v = d.multiplyScalar(rand(10, 22)).add(V3(0, rand(6, 14), 0)); });
+      debris(V3(C.x, 0.5, C.z), makeStyle('earth'), 30);
+      emitSmoke(V3(C.x, 0.6, C.z), makeStyle('earth'), 50, 12, 3, {jit: 4, a: 0.5});
+      for (let i = 0; i < 220; i++){ const a = Math.random()*6.283; glow.spawn(V3(C.x + rand(-2,2), 0.4, C.z + rand(-2,2)), V3(Math.cos(a)*rand(6, 26), rand(3, 16), Math.sin(a)*rand(6, 26)), {c0: WHITE, c1: st.c1, c2: st.c2, s0: rand(0.15, 0.45), s1: 0.05, life: rand(0.8, 1.8), g: 9}); }
+      if (L){ L.l.intensity = 14; L.l.position.set(C.x, 3, C.z); }
+    }
+    if (hit){ const k = t - T_HIT;
+      if (waves < 1 && k > 0.2){ waves = 1; try { ACT.spikes(run, {do: 'spikes', count: 22, height: 4.5, kind: 'obsidian', dmg: budget*0.1}); ACT.pillar(run, {do: 'pillar', count: 6, radius: 1.4, height: 20, dmg: budget*0.1}); } catch(e){} }
+      if (waves < 2 && k > 0.4){ waves = 2; ACT.shockwave(run, {do: 'shockwave', radius: R*1.35, dmg: budget*0.08, _at: C.clone()}); }
+      if (waves < 3 && k > 0.8){ waves = 3; ACT.shockwave(run, {do: 'shockwave', radius: R*1.7, dmg: budget*0.06, _at: C.clone()}); if (mine || near) shake = Math.max(shake, 0.6); }
+      lavaM.opacity = Math.max(0, 0.9 - k*0.3); lava.scale.setScalar(1 + k*0.15); crater.material.opacity = Math.min(0.95, k*4)*Math.max(0, 1 - Math.max(0, k - 2.5));
+      fist.position.y = size*0.45 - easeIn(Math.min(1, k/2.4))*size*0.6; const fo = Math.max(0, 1 - Math.max(0, k - 1.6)/1.0); fist.userData.mats.forEach(m => { m.opacity = fo; });
+      if (Math.random() < 0.6) smoke.spawn(V3(C.x + rand(-size*0.4, size*0.4), size*0.3, C.z + rand(-size*0.4, size*0.4)), V3(0, 2.5, 0), {c0: new THREE.Color(0x8a8070), s0: 0.8, s1: 3, life: 1.6, a: 0.3});
+      if (L) L.l.intensity = Math.max(0, 14 - k*8); shadowM.opacity = Math.max(0, 0.6 - k);
+    }
+    return t < T_HIT + 3.2;
+  }, dispose(){ objs.forEach(o => disposeDeep(o)); rockM.dispose(); crackM.dispose(); lavaM.dispose(); shadowM.dispose(); releaseLight(L); if (mine){ cam.shot = null; post.satT = 1; } }});
 }
 function runBlessing(msg){
   const mine = msg.from === me.pid; if (mine) blessingMine = true;
@@ -2129,9 +2292,10 @@ function holyPillar(p, delay){
 // ============================================================================================
 const camPos = V3(0, 9, 26), camLook = V3(0, 2, 0);
 function updateCamera(rdt){
-  const out = V3(me.x, 0, me.z); if (out.lengthSq() < 0.01) out.set(0, 0, 1); out.normalize();
-  let wantPos = V3(me.x, 0, me.z).addScaledVector(out, 7.8).add(V3(0, 4.8 + me.lift*0.9, 0));
-  let wantLook = V3(me.x, 1.7 + me.lift*0.6, me.z).addScaledVector(out, -8);
+  // camera orbits the wizard at the angle you choose (Q/E, right-drag, scroll to zoom)
+  const out = V3(Math.sin(camYaw), 0, Math.cos(camYaw));
+  let wantPos = V3(me.x, 0, me.z).addScaledVector(out, camDist).add(V3(0, 1.9 + camDist*0.37 + camPitch + me.lift*0.9, 0));
+  let wantLook = V3(me.x, 1.7 + me.lift*0.6 - camPitch*0.4, me.z).addScaledVector(out, -8);
   let k = 1 - Math.pow(0.02, rdt);
   if (cam.shot){ wantPos = cam.shot.pos; wantLook = cam.shot.look; k = 1 - Math.pow(0.0005, rdt); }
   else if (cam.shotFn && !curStroke){ cam.shotT += rdt; const s = cam.shotFn(cam.shotT); wantPos = s.pos; wantLook = s.look; k = 1 - Math.pow(0.001, rdt); if (cam.shotT >= cam.shotDur){ cam.shotFn = null; cam.snap = true; } }
@@ -2144,19 +2308,20 @@ function updateCamera(rdt){
   if (moonLight){ moonLight.position.set(me.x - 30, 50, me.z - 40); moonLight.target.position.set(me.x, 0, me.z); moonLight.target.updateMatrixWorld(); }
 }
 function updateMe(rdt, dt, time){
-  if (me.ko){ me.respawnT -= rdt; if (me.respawnT <= 0){ me.ko = false; me.hp = me.maxHp; me.mana = 100; $('ko').hidden = true; const a = Math.random()*Math.PI*2; me.x = Math.cos(a)*28; me.z = Math.sin(a)*28; presenceDirty = true; } }
+  if (me.ko){ me.respawnT -= rdt; if (me.respawnT <= 0){ me.ko = false; me.hp = me.maxHp; me.mana = 100; $('ko').hidden = true; const a = Math.random()*Math.PI*2; me.x = Math.cos(a)*28; me.z = Math.sin(a)*28; camYaw = Math.atan2(me.x, me.z); presenceDirty = true; } }
   me.mana = me.god ? 100 : Math.min(100, me.mana + (me.practice ? 40 : 9 + me.level*0.5)*dt);
   hitFlushT -= rdt; if (hitFlushT <= 0){ hitFlushT = 0.5; if (arena && hitBuf.size){ for (const [to, d] of hitBuf){ try { arena.emit('hit', {to, from: me.pid, dmg: Math.round(d)}); } catch(e){} } } hitBuf.clear(); }
   me.shieldT = Math.max(0, me.shieldT - dt); me.hurtT = Math.max(0, me.hurtT - rdt);
   me.moving = false;
   if (!me.ko && !blessingMine){
-    const fwd = V3(-me.x, 0, -me.z); if (fwd.lengthSq() < 0.01) fwd.set(0, 0, -1); fwd.normalize(); const right = V3(-fwd.z, 0, fwd.x);
+    if (keys.q){ camYaw += rdt*2.2; presenceDirty = true; } if (keys.e){ camYaw -= rdt*2.2; presenceDirty = true; }
+    const fwd = V3(-Math.sin(camYaw), 0, -Math.cos(camYaw)), right = V3(-fwd.z, 0, fwd.x);
     let mx = 0, mz = 0; const sp = 7*rdt;
     if (keys.w){ mx += fwd.x; mz += fwd.z; } if (keys.s){ mx -= fwd.x; mz -= fwd.z; } if (keys.d){ mx += right.x; mz += right.z; } if (keys.a){ mx -= right.x; mz -= right.z; }
     if (mx || mz){ const l = Math.hypot(mx, mz); me.x += mx/l*sp; me.z += mz/l*sp; presenceDirty = true; me.moving = true; }
     const r = Math.hypot(me.x, me.z); if (r < 6){ const k = 6/(r || 1); me.x *= k; me.z *= k; } if (r > 42){ me.x *= 42/r; me.z *= 42/r; }
   }
-  myWiz.position.set(me.x, me.lift, me.z); myWiz.lookAt(0, me.lift, 0); myWiz.visible = !me.ko;
+  myWiz.position.set(me.x, me.lift, me.z); myWiz.lookAt(me.x - Math.sin(camYaw), me.lift, me.z - Math.cos(camYaw)); myWiz.visible = !me.ko;
   animateWizard(myWiz, rdt, time, me.moving);
 }
 
@@ -2189,7 +2354,7 @@ function drawOverlay(rdt){
         octx.save(); octx.strokeStyle = col; octx.lineWidth = 2.5; octx.shadowColor = col; octx.shadowBlur = 10; octx.beginPath(); octx.arc(sc.x, sc.y, r, 0, 7); octx.stroke();
         for (let i = 0; i < 4; i++){ const a = i*Math.PI/2 + performance.now()/600; octx.beginPath(); octx.moveTo(sc.x + Math.cos(a)*(r + 4), sc.y + Math.sin(a)*(r + 4)); octx.lineTo(sc.x + Math.cos(a)*(r + 13), sc.y + Math.sin(a)*(r + 13)); octx.stroke(); }
         octx.font = '800 12px Nunito, sans-serif'; octx.fillStyle = col; octx.textAlign = 'center'; octx.fillText(T.kind === 'player' ? 'TARGET: ' + T.P.name : T.kind === 'monster' ? 'LOCKED ON' : 'HERE', sc.x, sc.y - r - 10); octx.restore(); }
-      const cx = complexity(strokes), rk = rankOf(cx); octx.save(); octx.font = '800 13px Nunito, sans-serif'; octx.textAlign = 'center'; octx.fillStyle = rk.color; octx.fillText(`${rk.stars} ${rk.name}`, (x0+x1)/2, y1 + 26); octx.restore(); }
+      const cx = Math.min(complexity(strokes), levelLimits(me.level).cx), rk = rankOf(cx); octx.save(); octx.font = '800 13px Nunito, sans-serif'; octx.textAlign = 'center'; octx.fillStyle = rk.color; octx.fillText(`${rk.stars} ${rk.name}`, (x0+x1)/2, y1 + 26); octx.restore(); }
     if (pendingTimer && !curStroke){ const last = strokes[strokes.length-1], lp = last[last.length-1], k = clamp((performance.now() - pendingStart)/pendingWait, 0, 1);
       octx.save(); octx.strokeStyle = 'rgba(255,255,255,.25)'; octx.lineWidth = 4; octx.beginPath(); octx.arc(lp.x, lp.y, 14, 0, 7); octx.stroke();
       octx.strokeStyle = '#ffe9a0'; octx.beginPath(); octx.arc(lp.x, lp.y, 14, -Math.PI/2, -Math.PI/2 + k*Math.PI*2); octx.stroke(); octx.restore(); }
@@ -2231,7 +2396,7 @@ function drawOverlay(rdt){
   // letterbox
   const lb = letterbox*H*0.1; if (lb > 0.5){ octx.fillStyle = '#000'; octx.fillRect(0, 0, W, lb); octx.fillRect(0, H - lb, W, lb); }
   if (started && !me.practice && !peers.size && !blessingMine){ octx.save(); octx.textAlign = 'center'; octx.font = `800 ${clamp(W*0.018, 13, 17)}px Nunito, sans-serif`; octx.fillStyle = 'rgba(232,224,255,.85)'; octx.fillText('Duel arena: waiting for challengers. Share your link, or try Training to fight monsters.', W/2, H - 70); octx.restore(); }
-  if (started && hintT > 0){ octx.globalAlpha = Math.min(1, hintT); octx.textAlign = 'center'; octx.font = `700 ${clamp(W*0.022, 15, 21)}px Nunito, sans-serif`; octx.fillStyle = '#e8e0ff'; octx.fillText('Draw anything on the screen: a dragon, a sword, a sun, a shark…', W/2, H*0.56); octx.globalAlpha = 1; }
+  if (started && hintT > 0){ octx.globalAlpha = Math.min(1, hintT); octx.textAlign = 'center'; octx.font = `700 ${clamp(W*0.022, 15, 21)}px Nunito, sans-serif`; octx.fillStyle = '#e8e0ff'; octx.fillText('Draw anything to cast · WASD to walk · Q/E or right-drag to look around · scroll to zoom', W/2, H*0.56); octx.globalAlpha = 1; }
 }
 let hintT = 7;
 
@@ -2254,10 +2419,10 @@ function frameBody(now){
     hintT = Math.max(0, hintT - rdt);
     updateMe(rdt, dt, time); updateMonsters(dt, time);
     const cur = effects; effects = [];
-    const kept = cur.filter(e => { let keep = false; try { keep = e.update(e.real ? (hitstop > 0 ? 0 : rdt) : dt); } catch(err){ console.error(err); } if (!keep && e.dispose){ try { e.dispose(); } catch(err){} } return keep; });
+    const kept = cur.filter(e => { let keep = false; e._age = (e._age || 0) + rdt; if (e._age < 30) try { keep = e.update(e.real ? (hitstop > 0 ? 0 : rdt) : dt); } catch(err){ console.error(err); } if (!keep && e.dispose){ try { e.dispose(); } catch(err){} } return keep; });
     effects = kept.concat(effects);
     for (const P of peers.values()){ const k = 1 - Math.pow(0.001, rdt); P.rx = lerp(P.rx, P.x, k); P.rz = lerp(P.rz, P.z, k); const moving = Math.hypot(P.x - P.rx, P.z - P.rz) > 0.05;
-      P.wiz.position.set(P.rx, P.lift, P.rz); P.wiz.lookAt(0, P.lift, 0); P.wiz.visible = !P.ko; animateWizard(P.wiz, rdt, time, moving); }
+      P.wiz.position.set(P.rx, P.lift, P.rz); P.wiz.lookAt(P.rx - Math.sin(P.ry || 0), P.lift, P.rz - Math.cos(P.ry || 0)); P.wiz.visible = !P.ko; animateWizard(P.wiz, rdt, time, moving); }
     pushPresence(false);
     playersT -= rdt; if (playersT <= 0){ playersT = 0.5; renderPlayers(); }
     updateHUD();
@@ -2300,6 +2465,7 @@ function begin(training){
   if (training){ me.level = clamp(+$('trainLv').value || MAXLV, 1, MAXLV); me.xp = 0; } else { const s = store.get(); me.level = clamp(s.level || 1, 1, MAXLV); me.xp = s.xp || 0; store.set({name: me.name, level: me.level, xp: me.xp}); }
   me.maxHp = maxHpFor(me.level); me.hp = me.maxHp; me.mana = 100;
   if (!started){ const a = Math.random()*Math.PI*2; me.x = Math.cos(a)*28; me.z = Math.sin(a)*28; }
+  camYaw = Math.atan2(me.x, me.z); camPitch = 0;
   if (training){ leaveArena(); }
   else { monsters.forEach(m => disposeDeep(m.mesh)); monsters = []; if (arena && arenaJoined !== arenaName) leaveArena(); }
   if (myWiz && myWiz.userData.tier !== tierOf(me.level)){ disposeDeep(myWiz); myWiz = null; }
@@ -2363,6 +2529,8 @@ $('aSetLv').onclick = () => adminSetLevel(+$('aLv').value);
 $('aHeal').onclick = () => { me.hp = me.maxHp; me.mana = 100; me.ko = false; $('ko').hidden = true; presenceDirty = true; updateHUD(); $('adminMsg2').textContent = 'Healed.'; };
 $('aGod').onchange = () => { me.god = $('aGod').checked; $('adminMsg2').textContent = me.god ? 'God mode on.' : 'God mode off.'; };
 $('aBless').onclick = () => { if (!started || me.ko || blessingMine){ $('adminMsg2').textContent = 'Enter an arena first.'; return; } closeAdmin(); $('start').hidden = true; menuOpen = false; const lv = me.level; if (me.level < 7) me.level = 7; me.mana = 100; tryBlessing(null); me.level = lv; };
+$('aRyan').onclick = () => { if (!started || me.ko || blessingMine){ $('adminMsg2').textContent = 'Enter an arena first.'; return; } closeAdmin(); $('start').hidden = true; menuOpen = false; const lv = me.level; if (me.level < RYAN_LV) me.level = RYAN_LV; me.mana = 100; tryRyan(null); me.level = lv; };
+$('aForget').onclick = () => { try { localStorage.removeItem(BOOK_KEY); } catch(e){} $('adminMsg2').textContent = 'Saved spells forgotten: objects will get new attacks next time.'; };
 $('aClear').onclick = () => { monsters.forEach(m => disposeDeep(m.mesh)); monsters = []; $('adminMsg2').textContent = 'Monsters cleared.'; };
 $('aSend').onclick = () => { const t = $('aText').value.trim(); if (t){ adminSend('announce', {text: t}); $('aText').value = ''; } };
 addEventListener('keydown', e => { if (e.code === 'Backquote' && e.target.tagName !== 'INPUT'){ $('adminOv').hidden ? openAdmin() : closeAdmin(); } });
